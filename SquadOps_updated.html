@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Squad Ops — Daily Drill Tracker</title>
+
+<!-- ============================================================
+  HOSTING NOTES (read before deploying)
+  1. Push this single file as index.html to a GitHub repo.
+  2. Enable GitHub Pages (Settings → Pages → branch: main, /root).
+     Your app will be live at https://<username>.github.io/<repo>/
+  3. Create a Firebase project (console.firebase.google.com):
+       - Enable Authentication → Sign-in method → Google.
+       - Enable Firestore Database (production or test mode).
+       - In Authentication → Settings → Authorized domains, add:
+           <username>.github.io
+       - Copy your web app config into firebaseConfig below.
+  4. Add your Captain/Admin Google email(s) to ADMIN_EMAILS below.
+  5. Google sign-in requires a valid Firebase configuration.
+  6. In Manage Roster, assign each player's exact Google email to their UID.
+     Unassigned Google accounts are denied access.
+============================================================= -->
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: {
+          ink: '#0A0E12',
+          panel: '#121821',
+          panel2: '#161E28',
+          line: '#232E3B',
+          amber: { DEFAULT: '#FF8A1E', 50:'#FFF3E6', 400:'#FFA64D', 500:'#FF8A1E', 600:'#E06E0A' },
+          teal:  { DEFAULT: '#22D3C8', 400:'#4EE3DA', 500:'#22D3C8', 600:'#13A79E' },
+          rose:  { DEFAULT:'#FF4D6D' },
+          steel: '#7C8A9A',
+        },
+        fontFamily: {
+          display: ['Rajdhani', 'sans-serif'],
+          body: ['Inter', 'sans-serif'],
+        },
+      },
+    },
+  };
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+<style>
+  :root{ color-scheme: dark; }
+  body{ background:#0A0E12; font-family:'Inter',sans-serif; }
+  .font-display{ font-family:'Rajdhani',sans-serif; }
+  /* subtle tactical grid texture */
+  .tac-grid{
+    background-image:
+      linear-gradient(rgba(255,138,30,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,138,30,0.035) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+  .clip-tac{ clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+  .clip-tac-sm{ clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-track{ background:#0A0E12; }
+  ::-webkit-scrollbar-thumb{ background:#232E3B; border-radius:4px; }
+  input[type=checkbox].drill-chk{ accent-color:#FF8A1E; }
+  .fade-in{ animation: fadeIn .25s ease-out; }
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);} }
+  @media (prefers-reduced-motion: reduce){ .fade-in{ animation:none; } }
+  textarea, input[type=text], input[type=number], input[type=url], select{
+    outline:none;
+  }
+  textarea:focus, input:focus, select:focus{
+    box-shadow: 0 0 0 1.5px #FF8A1E;
+  }
+  .scrollbar-thin::-webkit-scrollbar{ height:6px; }
+</style>
+</head>
+<body class="text-slate-200 tac-grid min-h-screen">
+
+<div id="app" class="min-h-screen"></div>
+<div id="toast-root" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 items-end"></div>
+
+<script type="module">
+/* =========================================================
+   1. CONFIGURATION — EDIT THESE THREE BLOCKS FOR YOUR SQUAD
+========================================================= */
+
+// Paste your Firebase web app config here. Leave apiKey as-is to
+// stay in Demo Mode (no backend, browser-local only).
+const firebaseConfig = {
+  apiKey: "AIzaSyCVMLaujOzb0ufY4wzL2xQ0xo68KX018xQ",
+  authDomain: "fg-esports-hq.firebaseapp.com",
+  projectId: "fg-esports-hq",
+  storageBucket: "fg-esports-hq.firebasestorage.app",
+  messagingSenderId: "614729279213",
+  appId: "1:614729279213:web:f841cd287c84d527e6cee4"
+};
+
+// Google accounts allowed to access the Admin / Captain dashboard.
+// Replace this example with the exact Google email used by your captain account.
+// IMPORTANT: this client-side list only controls the UI. Firestore Security Rules
+// must independently enforce admin permissions before the app is used with real data.
+const ADMIN_EMAILS = [
+  "beautyravi25@gmail.com",
+];
+
+// Starting checklist shown to every player each day (editable later
+// from the Admin Dashboard → Edit Drills).
+const DEFAULT_DRILLS = [
+  "Aim training — 15 min warm-up",
+  "Review yesterday's VOD / deaths",
+  "2x custom ranked lobbies",
+  "Rotation & zone-timing practice",
+  "Squad comms & callout review",
+];
+
+// Seed roster used only in Demo Mode so the app is explorable
+// without any backend. In Firebase mode, build this roster from
+// the Admin Dashboard → Manage Roster instead.
+const DEMO_SEED_ROSTER = {
+  slot1: { approvedUID: "FF10001", defaultIGN: "Vortex_IGL", role: "IGL", email: "beautyravi25@gmail.com", ign: "Vortex_IGL", uid: "FF10001", streak: 12, history: [] },
+  slot2: { approvedUID: "FF10002", defaultIGN: "Rusher_07", role: "Rusher", email: null, ign: null, uid: null, streak: 0, history: [] },
+  slot3: { approvedUID: "FF10003", defaultIGN: "GhostSniper", role: "Sniper", email: null, ign: null, uid: null, streak: 0, history: [] },
+  slot4: { approvedUID: "FF10004", defaultIGN: "FlankKing", role: "Flanker", email: null, ign: null, uid: null, streak: 0, history: [] },
+  slot5: { approvedUID: "FF10005", defaultIGN: "MedicMax", role: "Support", email: null, ign: null, uid: null, streak: 0, history: [] },
+};
+
+/* =========================================================
+   2. UTILITIES
+========================================================= */
+
+// Use the browser's local calendar date so daily logs do not roll over at UTC midnight.
+const todayKey = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const genId = () => Math.random().toString(36).slice(2, 10);
+const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+function toast(msg, kind = "info") {
+  const root = document.getElementById("toast-root");
+  const el = document.createElement("div");
+  const colors = { info: "border-teal-500 text-teal-400", warn: "border-amber-500 text-amber-400", error: "border-rose text-rose" };
+  el.className = `fade-in bg-panel border-l-4 ${colors[kind] || colors.info} px-4 py-3 text-sm font-medium shadow-lg clip-tac-sm max-w-xs`;
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(() => { el.style.transition = "opacity .3s"; el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3200);
+}
+
+const ROLE_STYLES = {
+  IGL:     "bg-teal-500/15 text-teal-400 border-teal-500/40",
+  Rusher:  "bg-amber-500/15 text-amber-400 border-amber-500/40",
+  Sniper:  "bg-indigo-500/15 text-indigo-300 border-indigo-500/40",
+  Flanker: "bg-rose/15 text-rose border-rose/40",
+  Support: "bg-emerald-500/15 text-emerald-400 border-emerald-500/40",
+};
+const roleBadge = (role) => `<span class="text-xs font-display font-semibold px-2 py-0.5 border ${ROLE_STYLES[role] || "bg-steel/15 text-steel border-steel/40"} clip-tac-sm">${esc(role || "Player")}</span>`;
+
+function statusBadge(status) {
+  const map = {
+    verified: `<span class="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 bg-teal-500/15 text-teal-400 border border-teal-500/40 clip-tac-sm"><i data-lucide="badge-check" class="w-3.5 h-3.5"></i>Verified</span>`,
+    review:   `<span class="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 bg-amber-500/15 text-amber-400 border border-amber-500/40 clip-tac-sm"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>Needs Review</span>`,
+    pending:  `<span class="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 bg-steel/10 text-steel border border-steel/40 clip-tac-sm"><i data-lucide="circle-dashed" class="w-3.5 h-3.5"></i>Not Submitted</span>`,
+  };
+  return map[status] || map.pending;
+}
+
+/* =========================================================
+   3. STATE
+========================================================= */
+
+const STATE = {
+  view: "loading",            // loading | auth | verify | player | admin
+  mode: "demo",                // demo | firebase
+  user: null,                  // { email, name }
+  isAdmin: false,
+  mySlot: null,                // slot key for signed-in player
+  roster: {},                  // slotKey -> slot object
+  drills: DEFAULT_DRILLS.map((t) => ({ id: genId(), text: t })),
+  todayLogs: {},                // slotKey -> { kills,damage,hsPercent,summary,status,coachNote,checklist, submittedAt }
+  settings: { aiProxyUrl: "" },
+  rosterFilter: "all",          // all | verified | pending
+  verifyError: "",
+  authError: "",
+  charts: {},                   // chart.js instances to destroy/rebuild
+};
+
+/* =========================================================
+   4. DATA ADAPTER (Firebase Firestore, or Demo/localStorage)
+========================================================= */
+
+const DB = { mode: "demo" };
+let fb = {}; // firebase handles when in firebase mode
+
+const LS_KEY = "ff_tracker_demo_db_v1";
+
+function demoLoad() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { roster: structuredClone(DEMO_SEED_ROSTER), drills: STATE.drills, logs: {}, settings: { aiProxyUrl: "" } };
+}
+function demoSave(db) { localStorage.setItem(LS_KEY, JSON.stringify(db)); }
+
+function demoPullIntoState() {
+  const db = demoLoad();
+  STATE.roster = db.roster;
+  STATE.drills = db.drills && db.drills.length ? db.drills : STATE.drills;
+  STATE.todayLogs = db.logs[todayKey()] || {};
+  STATE.settings = db.settings || { aiProxyUrl: "" };
+}
+
+async function initAdapter() {
+  const hasRealConfig = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("YOUR_");
+  if (!hasRealConfig) {
+    DB.mode = "demo"; STATE.mode = "demo";
+    demoPullIntoState();
+    return;
+  }
+  try {
+    const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js");
+    const authMod = await import("https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js");
+    const fsMod = await import("https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js");
+    const app = initializeApp(firebaseConfig);
+    fb.auth = authMod.getAuth(app);
+    fb.db = fsMod.getFirestore(app);
+    fb.authMod = authMod;
+    fb.fsMod = fsMod;
+    DB.mode = "firebase"; STATE.mode = "firebase";
+  } catch (err) {
+    console.error("Firebase initialization failed:", err);
+    DB.mode = "unavailable";
+    STATE.mode = "firebase";
+    STATE.authError = "Google sign-in is temporarily unavailable. Check the Firebase configuration and try again.";
+  }
+}
+
+function subscribeLiveData() {
+  if (DB.mode === "demo") return; // demo reads happen on-write, no live listeners needed
+  const { onSnapshot, collection, doc } = fb.fsMod;
+  onSnapshot(collection(fb.db, "squad_roster"), (snap) => {
+    const roster = {};
+    snap.forEach((d) => (roster[d.id] = d.data()));
+    STATE.roster = roster;
+    render();
+  });
+  onSnapshot(doc(fb.db, "app_meta", "drills"), (d) => {
+    if (d.exists()) STATE.drills = d.data().items;
+    render();
+  });
+  onSnapshot(doc(fb.db, "app_meta", "settings"), (d) => {
+    if (d.exists()) STATE.settings = d.data();
+    render();
+  });
+  onSnapshot(collection(fb.db, "daily_logs", todayKey(), "entries"), (snap) => {
+    const logs = {};
+    snap.forEach((d) => (logs[d.id] = d.data()));
+    STATE.todayLogs = logs;
+    render();
+  });
+}
+
+// ---- write operations (route to firebase or localStorage) ----
+
+async function claimSlot(slotKey, { email, ign, uid }) {
+  if (DB.mode === "firebase") {
+    const { doc, updateDoc } = fb.fsMod;
+    await updateDoc(doc(fb.db, "squad_roster", slotKey), { email, ign, uid });
+  } else {
+    const db = demoLoad();
+    db.roster[slotKey] = { ...db.roster[slotKey], email, ign, uid };
+    demoSave(db);
+    demoPullIntoState();
+  }
+}
+
+async function submitPlayerLog(slotKey, data) {
+  const date = todayKey();
+  if (DB.mode === "firebase") {
+    const { doc, setDoc, updateDoc, arrayUnion } = fb.fsMod;
+    await setDoc(doc(fb.db, "daily_logs", date, "entries", slotKey), { ...data, submittedAt: Date.now() });
+    const slotRef = doc(fb.db, "squad_roster", slotKey);
+    const slot = STATE.roster[slotKey] || {};
+    const lastDate = slot.lastSubmitDate;
+    const newStreak = lastDate === date ? (slot.streak || 0) : (slot.streak || 0) + 1;
+    const historyEntry = { date, ...data };
+    const history = (slot.history || []).filter((h) => h.date !== date).concat(historyEntry).slice(-30);
+    await updateDoc(slotRef, { streak: newStreak, lastSubmitDate: date, history });
+  } else {
+    const db = demoLoad();
+    if (!db.logs[date]) db.logs[date] = {};
+    db.logs[date][slotKey] = { ...data, submittedAt: Date.now() };
+    const slot = db.roster[slotKey];
+    const already = slot.lastSubmitDate === date;
+    slot.streak = already ? slot.streak : (slot.streak || 0) + 1;
+    slot.lastSubmitDate = date;
+    slot.history = (slot.history || []).filter((h) => h.date !== date).concat({ date, ...data }).slice(-30);
+    demoSave(db);
+    demoPullIntoState();
+  }
+}
+
+async function adminSaveRoster(newRoster) {
+  if (DB.mode === "firebase") {
+    const { doc, setDoc } = fb.fsMod;
+    for (const [key, val] of Object.entries(newRoster)) {
+      await setDoc(doc(fb.db, "squad_roster", key), val, { merge: true });
+    }
+  } else {
+    const db = demoLoad();
+    db.roster = newRoster;
+    demoSave(db);
+    demoPullIntoState();
+  }
+}
+
+async function adminRemoveSlot(slotKey) {
+  if (DB.mode === "firebase") {
+    const { doc, deleteDoc } = fb.fsMod;
+    await deleteDoc(doc(fb.db, "squad_roster", slotKey));
+  } else {
+    const db = demoLoad();
+    delete db.roster[slotKey];
+    demoSave(db);
+    demoPullIntoState();
+  }
+}
+
+async function adminSaveDrills(items) {
+  if (DB.mode === "firebase") {
+    const { doc, setDoc } = fb.fsMod;
+    await setDoc(doc(fb.db, "app_meta", "drills"), { items }, { merge: true });
+  } else {
+    const db = demoLoad();
+    db.drills = items;
+    demoSave(db);
+    STATE.drills = items;
+  }
+}
+
+async function adminSaveSettings(settings) {
+  if (DB.mode === "firebase") {
+    const { doc, setDoc } = fb.fsMod;
+    await setDoc(doc(fb.db, "app_meta", "settings"), settings, { merge: true });
+  } else {
+    const db = demoLoad();
+    db.settings = settings;
+    demoSave(db);
+    STATE.settings = settings;
+  }
+}
+
+async function adminResetTodayLogs() {
+  const date = todayKey();
+  if (DB.mode === "firebase") {
+    const { collection, getDocs, deleteDoc, doc } = fb.fsMod;
+    const snap = await getDocs(collection(fb.db, "daily_logs", date, "entries"));
+    for (const d of snap.docs) await deleteDoc(doc(fb.db, "daily_logs", date, "entries", d.id));
+  } else {
+    const db = demoLoad();
+    db.logs[date] = {};
+    demoSave(db);
+    STATE.todayLogs = {};
+  }
+}
+
+/* =========================================================
+   5. AI COACH VERIFIER (remote proxy w/ local fallback)
+========================================================= */
+
+const PRACTICE_KEYWORDS = ["aim","rotation","push","peek","loadout","sensitiv","drill","review","vod","comm","strateg","posit","drop","landing","glide","recoil","rank","custom","zone","rotate","cover","grenade","loot"];
+
+function localVerify({ kills, damage, hsPercent, summary, checklistDone, checklistTotal }) {
+  const s = (summary || "").trim();
+  if (kills < 0 || damage < 0 || hsPercent < 0 || hsPercent > 100) {
+    return { status: "review", note: "Stat values look invalid — double check kills, damage and headshot %." };
+  }
+  if (s.length < 25) {
+    return { status: "review", note: "Summary is too short — add a sentence on what you actually practiced today." };
+  }
+  const lower = s.toLowerCase();
+  const hasKeyword = PRACTICE_KEYWORDS.some((k) => lower.includes(k));
+  if (!hasKeyword) {
+    return { status: "review", note: "Summary doesn't mention a specific drill or focus area — be more concrete." };
+  }
+  if (checklistTotal > 0 && checklistDone / checklistTotal < 0.4) {
+    return { status: "review", note: "Most of today's checklist is unticked — confirm the drills were actually run." };
+  }
+  const best = hsPercent >= 25 ? `strong ${hsPercent}% headshot rate` : damage >= 1500 ? `solid ${damage} damage output` : `${kills} kills logged`;
+  return { status: "verified", note: `Looks consistent with today's drills — ${best}. Keep stacking reps.` };
+}
+
+async function runAICoach(payload) {
+  const url = (STATE.settings.aiProxyUrl || "").trim();
+  if (!url) return localVerify(payload);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error("proxy error " + res.status);
+    const data = await res.json();
+    if (data && (data.status === "verified" || data.status === "review")) {
+      return { status: data.status, note: data.note || "Reviewed by AI Coach." };
+    }
+    throw new Error("malformed proxy response");
+  } catch (err) {
+    console.warn("AI proxy failed, using local fallback:", err);
+    const fallback = localVerify(payload);
+    fallback.note += " (local check — AI proxy unreachable)";
+    return fallback;
+  }
+}
+
+/* =========================================================
+   6. AUTH FLOW
+========================================================= */
+
+async function signInGoogle() {
+  if (DB.mode !== "firebase") {
+    toast("Google sign-in is unavailable. Check Firebase configuration.", "error");
+    return;
+  }
+  try {
+    const provider = new fb.authMod.GoogleAuthProvider();
+    await fb.authMod.signInWithPopup(fb.auth, provider);
+  } catch (err) {
+    console.error(err);
+    toast("Sign-in failed — check Firebase Authorized Domains.", "error");
+  }
+}
+
+async function signOutUser() {
+  if (DB.mode === "firebase") {
+    await fb.authMod.signOut(fb.auth);
+  }
+  STATE.user = null; STATE.isAdmin = false; STATE.mySlot = null;
+  STATE.view = "auth";
+  render();
+}
+
+function resolveSessionFromRoster() {
+  if (!STATE.user) return;
+  if (STATE.isAdmin) { STATE.mySlot = null; STATE.view = "admin"; return; }
+  const signedInEmail = (STATE.user.email || "").trim().toLowerCase();
+  const existing = Object.entries(STATE.roster).find(([, slot]) => {
+    const allowedEmail = (slot.approvedEmail || slot.email || "").trim().toLowerCase();
+    return allowedEmail && allowedEmail === signedInEmail;
+  });
+  if (existing) {
+    STATE.mySlot = existing[0]; STATE.view = "player"; STATE.verifyError = "";
+  } else {
+    STATE.mySlot = null;
+    STATE.verifyError = "This Google account is not assigned to a squad UID. Ask your Captain to add your exact Gmail address to your UID in Manage Roster.";
+    STATE.view = "verify";
+  }
+}
+
+/* =========================================================
+   7. RENDER — SHARED CHROME
+========================================================= */
+
+function topBar() {
+  if (!STATE.user) return "";
+  const label = STATE.isAdmin ? "Captain Console" : "Player Portal";
+  const modeTag = STATE.mode === "demo" ? `<span class="text-[10px] font-display tracking-wide px-1.5 py-0.5 bg-amber-500/15 text-amber-400 border border-amber-500/40">DEMO MODE</span>` : "";
+  return `
+  <header class="sticky top-0 z-30 bg-ink/90 backdrop-blur border-b border-line">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 bg-amber-500/15 border border-amber-500/40 clip-tac-sm flex items-center justify-center">
+          <i data-lucide="flame" class="w-5 h-5 text-amber-400"></i>
+        </div>
+        <div>
+          <div class="font-display font-bold text-lg leading-none tracking-wide">SQUAD OPS</div>
+          <div class="text-[11px] text-steel leading-none mt-0.5">${esc(label)}</div>
+        </div>
+        ${modeTag}
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="hidden sm:block text-right">
+          <div class="text-sm font-medium">${esc(STATE.user.name || STATE.user.email)}</div>
+          <div class="text-[11px] text-steel">${esc(STATE.user.email)}</div>
+        </div>
+        <button id="btn-signout" class="text-xs font-display font-semibold px-3 py-2 border border-line hover:border-rose hover:text-rose transition-colors clip-tac-sm">
+          Sign out
+        </button>
+      </div>
+    </div>
+  </header>`;
+}
+
+/* =========================================================
+   8. RENDER — AUTH GATE
+========================================================= */
+
+function renderAuth() {
+  const canGoogle = DB.mode === "firebase";
+  return `
+  <div class="min-h-screen flex items-center justify-center px-4">
+    <div class="w-full max-w-md fade-in">
+      <div class="text-center mb-8">
+        <div class="w-16 h-16 mx-auto bg-amber-500/15 border border-amber-500/40 clip-tac flex items-center justify-center mb-4">
+          <i data-lucide="flame" class="w-8 h-8 text-amber-400"></i>
+        </div>
+        <h1 class="font-display font-bold text-3xl tracking-wide">SQUAD OPS</h1>
+        <p class="text-steel text-sm mt-1">Daily Drill &amp; Routine Tracker</p>
+      </div>
+      <div class="bg-panel border border-line clip-tac p-6 space-y-4">
+        <button id="btn-google" ${canGoogle ? "" : "disabled"} class="w-full flex items-center justify-center gap-3 py-3 font-display font-semibold tracking-wide border ${canGoogle ? "border-teal-500/50 text-teal-400 hover:bg-teal-500/10" : "border-line text-steel cursor-not-allowed"} clip-tac-sm transition-colors">
+          <i data-lucide="chrome" class="w-5 h-5"></i>Sign in with Google
+        </button>
+        ${STATE.authError ? `<p class="text-[12px] text-rose text-center leading-relaxed">${esc(STATE.authError)}</p>` : ""}
+        ${canGoogle ? "" : `<p class="text-[12px] text-steel text-center leading-relaxed">Google sign-in is unavailable until Firebase is configured correctly.</p>`}
+      </div>
+      <p class="text-center text-[11px] text-steel mt-5">Only Google accounts assigned to a squad UID by the Captain can enter the player portal.</p>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   9. RENDER — UID VERIFICATION GATE
+========================================================= */
+
+function renderVerify() {
+  return `
+  <div class="min-h-screen flex items-center justify-center px-4">
+    <div class="w-full max-w-md fade-in bg-panel border border-line clip-tac p-6 text-center">
+      <div class="w-14 h-14 mx-auto bg-rose/15 border border-rose/40 clip-tac flex items-center justify-center mb-4">
+        <i data-lucide="shield-alert" class="w-7 h-7 text-rose"></i>
+      </div>
+      <h1 class="font-display font-bold text-2xl">Account Not Authorized</h1>
+      <p class="text-steel text-sm mt-3">${esc(STATE.verifyError || "This Google account is not assigned to a squad UID.")}</p>
+      <p class="text-xs text-steel mt-3">Signed in as: <span class="text-slate-200">${esc(STATE.user?.email || "")}</span></p>
+      <button id="btn-signout" class="mt-5 w-full py-3 font-display font-semibold border border-line hover:border-rose hover:text-rose clip-tac-sm">Sign out</button>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   10. RENDER — PLAYER PORTAL
+========================================================= */
+
+function renderPlayer() {
+  const slot = STATE.roster[STATE.mySlot] || {};
+  const log = STATE.todayLogs[STATE.mySlot];
+  const status = log ? log.status : "pending";
+  const checklist = (log && log.checklist) || {};
+  const history = (slot.history || []).slice().reverse().slice(0, 5);
+
+  return `
+  ${topBar()}
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6 fade-in">
+
+    <section class="bg-panel border border-line clip-tac p-5 flex flex-wrap items-center gap-5">
+      <div class="w-14 h-14 bg-amber-500/15 border border-amber-500/40 clip-tac-sm flex items-center justify-center shrink-0">
+        <i data-lucide="user" class="w-7 h-7 text-amber-400"></i>
+      </div>
+      <div class="flex-1 min-w-[160px]">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="font-display font-bold text-2xl">${esc(slot.ign || "—")}</h1>
+          ${roleBadge(slot.role)}
+        </div>
+        <div class="text-xs text-steel font-mono mt-0.5">UID ${esc(slot.uid || "—")}</div>
+      </div>
+      <div class="flex items-center gap-6">
+        <div class="text-center">
+          <div class="flex items-center gap-1 justify-center text-amber-400 font-display font-bold text-2xl"><i data-lucide="flame" class="w-5 h-5"></i>${slot.streak || 0}</div>
+          <div class="text-[10px] text-steel tracking-wide">DAY STREAK</div>
+        </div>
+        <div class="text-center">
+          ${statusBadge(status)}
+          <div class="text-[10px] text-steel tracking-wide mt-1">TODAY</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid md:grid-cols-5 gap-6">
+      <div class="md:col-span-2 bg-panel border border-line clip-tac p-5">
+        <h2 class="font-display font-semibold text-lg mb-3 flex items-center gap-2"><i data-lucide="list-checks" class="w-5 h-5 text-teal-400"></i>Today's Checklist</h2>
+        <div class="space-y-2.5">
+          ${STATE.drills.map((d) => `
+            <label class="flex items-start gap-2.5 text-sm cursor-pointer group">
+              <input type="checkbox" class="drill-chk mt-0.5 w-4 h-4 rounded-sm bg-panel2 border-line" data-drill="${d.id}" ${checklist[d.id] ? "checked" : ""}/>
+              <span class="${checklist[d.id] ? "text-slate-400 line-through" : "text-slate-200"} group-hover:text-slate-100">${esc(d.text)}</span>
+            </label>`).join("")}
+        </div>
+      </div>
+
+      <div class="md:col-span-3 bg-panel border border-line clip-tac p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-display font-semibold text-lg flex items-center gap-2"><i data-lucide="clipboard-edit" class="w-5 h-5 text-amber-400"></i>Submit Daily Report</h2>
+          <button id="btn-sample" type="button" class="text-xs font-display font-semibold text-steel hover:text-amber-400 border border-line hover:border-amber-500/40 px-2.5 py-1.5 clip-tac-sm">Fill sample report</button>
+        </div>
+        <form id="form-report" class="space-y-3">
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="text-[11px] font-display font-semibold text-steel">KILLS</label>
+              <input name="kills" type="number" min="0" required value="${log ? log.kills : ""}" class="mt-1 w-full bg-panel2 border border-line px-2.5 py-2 text-sm clip-tac-sm" />
+            </div>
+            <div>
+              <label class="text-[11px] font-display font-semibold text-steel">DAMAGE</label>
+              <input name="damage" type="number" min="0" required value="${log ? log.damage : ""}" class="mt-1 w-full bg-panel2 border border-line px-2.5 py-2 text-sm clip-tac-sm" />
+            </div>
+            <div>
+              <label class="text-[11px] font-display font-semibold text-steel">HEADSHOT %</label>
+              <input name="hsPercent" type="number" min="0" max="100" required value="${log ? log.hsPercent : ""}" class="mt-1 w-full bg-panel2 border border-line px-2.5 py-2 text-sm clip-tac-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="text-[11px] font-display font-semibold text-steel">DAILY DRILL SUMMARY</label>
+            <textarea name="summary" rows="3" required placeholder="What did you practice today? e.g. rotation timing, recoil control..." class="mt-1 w-full bg-panel2 border border-line px-2.5 py-2 text-sm clip-tac-sm">${log ? esc(log.summary) : ""}</textarea>
+          </div>
+          <button type="submit" id="btn-submit-report" class="w-full py-2.5 font-display font-semibold tracking-wide bg-amber-500 text-ink hover:bg-amber-400 clip-tac-sm transition-colors flex items-center justify-center gap-2">
+            <i data-lucide="send" class="w-4 h-4"></i> Submit Daily Report
+          </button>
+        </form>
+        ${log && log.coachNote ? `
+          <div class="mt-4 border-t border-line pt-3 flex gap-2 items-start">
+            <i data-lucide="bot" class="w-4 h-4 text-teal-400 mt-0.5 shrink-0"></i>
+            <p class="text-xs text-slate-300"><span class="font-display font-semibold text-teal-400">AI Coach — </span>${esc(log.coachNote)}</p>
+          </div>` : ""}
+      </div>
+    </section>
+
+    <section class="bg-panel border border-line clip-tac p-5">
+      <h2 class="font-display font-semibold text-lg mb-3 flex items-center gap-2"><i data-lucide="history" class="w-5 h-5 text-steel"></i>Recent Drill History</h2>
+      ${history.length === 0 ? `<p class="text-sm text-steel">No past submissions yet — your first report starts the streak.</p>` : `
+      <div class="overflow-x-auto scrollbar-thin">
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-steel text-[11px] font-display tracking-wide border-b border-line">
+            <th class="py-2 pr-4">DATE</th><th class="py-2 pr-4">KILLS</th><th class="py-2 pr-4">DAMAGE</th><th class="py-2 pr-4">HS%</th><th class="py-2 pr-4">STATUS</th>
+          </tr></thead>
+          <tbody>
+            ${history.map((h) => `<tr class="border-b border-line/60">
+              <td class="py-2 pr-4 text-slate-300">${esc(h.date)}</td>
+              <td class="py-2 pr-4">${esc(h.kills)}</td>
+              <td class="py-2 pr-4">${esc(h.damage)}</td>
+              <td class="py-2 pr-4">${esc(h.hsPercent)}%</td>
+              <td class="py-2 pr-4">${statusBadge(h.status)}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`}
+    </section>
+  </main>`;
+}
+
+/* =========================================================
+   11. RENDER — ADMIN DASHBOARD
+========================================================= */
+
+function computeKPIs() {
+  const slots = Object.entries(STATE.roster).filter(([, s]) => s.email);
+  const total = slots.length;
+  const logs = STATE.todayLogs;
+  const submitted = slots.filter(([key]) => logs[key]).length;
+  const pending = total - submitted;
+  const hsList = slots.map(([key]) => logs[key]?.hsPercent).filter((v) => typeof v === "number");
+  const avgHs = hsList.length ? (hsList.reduce((a, b) => a + b, 0) / hsList.length) : 0;
+  const totalKills = slots.reduce((sum, [key]) => sum + (logs[key]?.kills || 0), 0);
+  return { total, submitted, pending, avgHs, totalKills };
+}
+
+function renderAdmin() {
+  const kpi = computeKPIs();
+  const pct = kpi.total ? Math.round((kpi.submitted / kpi.total) * 100) : 0;
+  const slots = Object.entries(STATE.roster).filter(([, s]) => s.email);
+  const filtered = slots.filter(([key]) => {
+    const log = STATE.todayLogs[key];
+    const status = log ? log.status : "pending";
+    if (STATE.rosterFilter === "verified") return status === "verified";
+    if (STATE.rosterFilter === "pending") return status !== "verified";
+    return true;
+  });
+
+  return `
+  ${topBar()}
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6 fade-in">
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="font-display font-bold text-2xl">Squad Dashboard</h1>
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-open-roster" class="text-xs font-display font-semibold px-3 py-2 border border-line hover:border-teal-500/50 hover:text-teal-400 clip-tac-sm flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5"></i>Manage Roster</button>
+        <button id="btn-open-drills" class="text-xs font-display font-semibold px-3 py-2 border border-line hover:border-teal-500/50 hover:text-teal-400 clip-tac-sm flex items-center gap-1.5"><i data-lucide="list-checks" class="w-3.5 h-3.5"></i>Edit Drills</button>
+        <button id="btn-open-settings" class="text-xs font-display font-semibold px-3 py-2 border border-line hover:border-teal-500/50 hover:text-teal-400 clip-tac-sm flex items-center gap-1.5"><i data-lucide="settings" class="w-3.5 h-3.5"></i>AI Proxy URL</button>
+        <button id="btn-reset-logs" class="text-xs font-display font-semibold px-3 py-2 border border-rose/40 text-rose hover:bg-rose/10 clip-tac-sm flex items-center gap-1.5"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Reset Today's Logs</button>
+      </div>
+    </div>
+
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-panel border border-line clip-tac p-4">
+        <div class="text-[11px] font-display tracking-wide text-steel">COMPLETED TODAY</div>
+        <div class="font-display font-bold text-3xl mt-1">${kpi.submitted} <span class="text-steel text-lg">/ ${kpi.total}</span></div>
+        <div class="h-1.5 bg-panel2 mt-3 overflow-hidden"><div class="h-full bg-teal-500" style="width:${pct}%"></div></div>
+      </div>
+      <div class="bg-panel border border-line clip-tac p-4">
+        <div class="text-[11px] font-display tracking-wide text-steel">PENDING PLAYERS</div>
+        <div class="font-display font-bold text-3xl mt-1 text-amber-400">${kpi.pending}</div>
+      </div>
+      <div class="bg-panel border border-line clip-tac p-4">
+        <div class="text-[11px] font-display tracking-wide text-steel">AVG HEADSHOT %</div>
+        <div class="font-display font-bold text-3xl mt-1">${kpi.avgHs.toFixed(1)}%</div>
+      </div>
+      <div class="bg-panel border border-line clip-tac p-4">
+        <div class="text-[11px] font-display tracking-wide text-steel">TOTAL SQUAD KILLS</div>
+        <div class="font-display font-bold text-3xl mt-1">${kpi.totalKills}</div>
+      </div>
+    </section>
+
+    <section class="grid md:grid-cols-2 gap-6">
+      <div class="bg-panel border border-line clip-tac p-5">
+        <h2 class="font-display font-semibold mb-3">Kills &amp; Damage Comparison</h2>
+        <canvas id="chart-kd" height="200"></canvas>
+      </div>
+      <div class="bg-panel border border-line clip-tac p-5">
+        <h2 class="font-display font-semibold mb-3">Headshot % by Player</h2>
+        <canvas id="chart-hs" height="200"></canvas>
+      </div>
+    </section>
+
+    <section class="bg-panel border border-line clip-tac p-5">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <h2 class="font-display font-semibold text-lg">Squad Roster Status</h2>
+        <div class="flex gap-1.5">
+          ${["all","verified","pending"].map((f) => `
+            <button data-filter="${f}" class="roster-filter text-xs font-display font-semibold px-3 py-1.5 clip-tac-sm border ${STATE.rosterFilter === f ? "bg-amber-500 text-ink border-amber-500" : "border-line text-steel hover:text-slate-200"}">${f[0].toUpperCase()+f.slice(1)}</button>`).join("")}
+        </div>
+      </div>
+      <div class="overflow-x-auto scrollbar-thin">
+        <table class="w-full text-sm min-w-[800px]">
+          <thead><tr class="text-left text-steel text-[11px] font-display tracking-wide border-b border-line">
+            <th class="py-2 pr-4">IGN</th><th class="py-2 pr-4">UID</th><th class="py-2 pr-4">STATUS</th><th class="py-2 pr-4">KILLS</th><th class="py-2 pr-4">DMG</th><th class="py-2 pr-4">HS%</th><th class="py-2 pr-4">SUMMARY</th><th class="py-2 pr-4">AI COACH</th>
+          </tr></thead>
+          <tbody>
+            ${filtered.length === 0 ? `<tr><td colspan="8" class="py-6 text-center text-steel">No players match this filter.</td></tr>` : filtered.map(([key, slot]) => {
+              const log = STATE.todayLogs[key];
+              const status = log ? log.status : "pending";
+              return `<tr class="border-b border-line/60 align-top">
+                <td class="py-2.5 pr-4 font-medium">${esc(slot.ign)}</td>
+                <td class="py-2.5 pr-4 text-steel font-mono text-xs">${esc(slot.uid)}</td>
+                <td class="py-2.5 pr-4">${statusBadge(status)}</td>
+                <td class="py-2.5 pr-4">${log ? esc(log.kills) : "—"}</td>
+                <td class="py-2.5 pr-4">${log ? esc(log.damage) : "—"}</td>
+                <td class="py-2.5 pr-4">${log ? esc(log.hsPercent)+"%" : "—"}</td>
+                <td class="py-2.5 pr-4 max-w-[220px] truncate" title="${log ? esc(log.summary) : ""}">${log ? esc(log.summary) : "—"}</td>
+                <td class="py-2.5 pr-4 max-w-[220px] truncate text-steel" title="${log ? esc(log.coachNote) : ""}">${log ? esc(log.coachNote) : "—"}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  ${modalRoot()}`;
+}
+
+function drawCharts() {
+  if (STATE.view !== "admin" || typeof window.Chart === "undefined") return;
+  const slots = Object.entries(STATE.roster).filter(([, s]) => s.email);
+  const labels = slots.map(([, s]) => s.ign);
+  const kills = slots.map(([key]) => STATE.todayLogs[key]?.kills || 0);
+  const damage = slots.map(([key]) => STATE.todayLogs[key]?.damage || 0);
+  const hs = slots.map(([key]) => STATE.todayLogs[key]?.hsPercent || 0);
+
+  Object.values(STATE.charts).forEach((c) => c && c.destroy());
+  const gridColor = "#232E3B";
+  const tickColor = "#7C8A9A";
+
+  const kdCanvas = document.getElementById("chart-kd");
+  if (kdCanvas) {
+    STATE.charts.kd = new Chart(kdCanvas, {
+      type: "bar",
+      data: { labels, datasets: [
+        { label: "Kills", data: kills, backgroundColor: "#FF8A1E" },
+        { label: "Damage", data: damage, backgroundColor: "#22D3C8" },
+      ]},
+      options: { responsive: true, plugins: { legend: { labels: { color: tickColor } } },
+        scales: { x: { ticks: { color: tickColor }, grid: { color: gridColor } }, y: { ticks: { color: tickColor }, grid: { color: gridColor } } } },
+    });
+  }
+  const hsCanvas = document.getElementById("chart-hs");
+  if (hsCanvas) {
+    STATE.charts.hs = new Chart(hsCanvas, {
+      type: "bar",
+      data: { labels, datasets: [{ label: "Headshot %", data: hs, backgroundColor: "#FF4D6D" }] },
+      options: { responsive: true, plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickColor }, grid: { color: gridColor } }, y: { max: 100, ticks: { color: tickColor }, grid: { color: gridColor } } } },
+    });
+  }
+}
+
+/* =========================================================
+   12. ADMIN MODALS
+========================================================= */
+
+let activeModal = null; // 'roster' | 'drills' | 'settings' | 'confirmReset' | null
+
+function modalShell(title, bodyHtml, idSuffix) {
+  return `
+  <div id="modal-backdrop" class="fixed inset-0 bg-black/70 z-40 flex items-center justify-center p-4 fade-in">
+    <div class="bg-panel border border-line clip-tac w-full max-w-2xl max-h-[85vh] overflow-y-auto scrollbar-thin">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-line sticky top-0 bg-panel">
+        <h3 class="font-display font-semibold text-lg">${esc(title)}</h3>
+        <button id="modal-close" class="text-steel hover:text-rose"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5">${bodyHtml}</div>
+    </div>
+  </div>`;
+}
+
+function modalRoot() {
+  if (!activeModal) return "";
+  if (activeModal === "roster") return modalShell("Manage Roster", rosterModalBody());
+  if (activeModal === "drills") return modalShell("Edit Today's Drills", drillsModalBody());
+  if (activeModal === "settings") return modalShell("AI Coach Proxy Settings", settingsModalBody());
+  if (activeModal === "confirmReset") return modalShell("Reset Today's Logs?", confirmResetBody());
+  return "";
+}
+
+function rosterModalBody() {
+  const rows = Object.entries(STATE.roster);
+  return `
+  <form id="form-roster" class="space-y-3">
+    <div class="overflow-x-auto scrollbar-thin -mx-1 px-1">
+      <table class="w-full text-sm min-w-[680px]">
+        <thead><tr class="text-left text-steel text-[11px] font-display tracking-wide border-b border-line">
+          <th class="py-2 pr-3">SLOT</th><th class="py-2 pr-3">APPROVED UID</th><th class="py-2 pr-3">DEFAULT IGN</th><th class="py-2 pr-3">ROLE</th><th class="py-2 pr-3">AUTHORIZED GOOGLE EMAIL</th><th class="py-2 pr-3"></th>
+        </tr></thead>
+        <tbody id="roster-rows">
+          ${rows.map(([key, s]) => rosterRow(key, s)).join("")}
+        </tbody>
+      </table>
+    </div>
+    <button type="button" id="btn-add-slot" class="text-xs font-display font-semibold px-3 py-2 border border-line hover:border-teal-500/50 hover:text-teal-400 clip-tac-sm flex items-center gap-1.5"><i data-lucide="plus" class="w-3.5 h-3.5"></i>Add Slot</button>
+    <div class="pt-3 border-t border-line flex justify-end">
+      <button type="submit" class="py-2.5 px-5 font-display font-semibold tracking-wide bg-amber-500 text-ink hover:bg-amber-400 clip-tac-sm">Save Roster</button>
+    </div>
+  </form>`;
+}
+
+function rosterRow(key, s) {
+  return `<tr class="border-b border-line/60" data-slot-row="${key}">
+    <td class="py-2 pr-3 text-steel font-mono text-xs">${esc(key)}</td>
+    <td class="py-2 pr-3"><input data-field="approvedUID" value="${esc(s.approvedUID || "")}" class="w-28 bg-panel2 border border-line px-2 py-1.5 text-xs clip-tac-sm" /></td>
+    <td class="py-2 pr-3"><input data-field="defaultIGN" value="${esc(s.defaultIGN || "")}" class="w-28 bg-panel2 border border-line px-2 py-1.5 text-xs clip-tac-sm" /></td>
+    <td class="py-2 pr-3">
+      <select data-field="role" class="bg-panel2 border border-line px-2 py-1.5 text-xs clip-tac-sm">
+        ${["IGL","Rusher","Sniper","Flanker","Support"].map((r) => `<option value="${r}" ${s.role === r ? "selected" : ""}>${r}</option>`).join("")}
+      </select>
+    </td>
+    <td class="py-2 pr-3"><input data-field="approvedEmail" type="email" value="${esc(s.approvedEmail || s.email || "")}" placeholder="player@gmail.com" class="w-48 bg-panel2 border border-line px-2 py-1.5 text-xs clip-tac-sm" /></td>
+    <td class="py-2 pr-3"><button type="button" class="btn-remove-slot text-rose hover:text-rose/80" data-slot="${key}"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+  </tr>`;
+}
+
+function drillsModalBody() {
+  return `
+  <form id="form-drills" class="space-y-3">
+    <div id="drill-rows" class="space-y-2">
+      ${STATE.drills.map((d) => `
+        <div class="flex gap-2 items-center" data-drill-row="${d.id}">
+          <input data-field="text" value="${esc(d.text)}" class="flex-1 bg-panel2 border border-line px-2.5 py-2 text-sm clip-tac-sm" />
+          <button type="button" class="btn-remove-drill text-rose hover:text-rose/80" data-drill="${d.id}"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        </div>`).join("")}
+    </div>
+    <button type="button" id="btn-add-drill" class="text-xs font-display font-semibold px-3 py-2 border border-line hover:border-teal-500/50 hover:text-teal-400 clip-tac-sm flex items-center gap-1.5"><i data-lucide="plus" class="w-3.5 h-3.5"></i>Add Drill</button>
+    <div class="pt-3 border-t border-line flex justify-end">
+      <button type="submit" class="py-2.5 px-5 font-display font-semibold tracking-wide bg-amber-500 text-ink hover:bg-amber-400 clip-tac-sm">Save Drills</button>
+    </div>
+  </form>`;
+}
+
+function settingsModalBody() {
+  return `
+  <form id="form-settings" class="space-y-3">
+    <p class="text-xs text-steel leading-relaxed">Point this at a Cloudflare Worker (or similar) that proxies requests to Gemini/Claude and returns <code class="text-teal-400">{"status":"verified"|"review","note":"..."}</code>. Leave blank to use the built-in local keyword/length verifier.</p>
+    <div>
+      <label class="text-[11px] font-display font-semibold text-steel">AI PROXY URL</label>
+      <input name="aiProxyUrl" type="url" placeholder="https://your-worker.workers.dev/verify" value="${esc(STATE.settings.aiProxyUrl || "")}" class="mt-1 w-full bg-panel2 border border-line px-2.5 py-2 text-sm clip-tac-sm" />
+    </div>
+    <div class="pt-3 border-t border-line flex justify-end">
+      <button type="submit" class="py-2.5 px-5 font-display font-semibold tracking-wide bg-amber-500 text-ink hover:bg-amber-400 clip-tac-sm">Save Settings</button>
+    </div>
+  </form>`;
+}
+
+function confirmResetBody() {
+  return `
+  <p class="text-sm text-slate-300 mb-5">This clears every player's submission for <span class="text-amber-400 font-medium">today only</span>. Streaks and drill history are kept intact. This can't be undone.</p>
+  <div class="flex justify-end gap-2">
+    <button id="btn-cancel-reset" class="px-4 py-2 text-sm font-display font-semibold border border-line hover:border-steel clip-tac-sm">Cancel</button>
+    <button id="btn-confirm-reset" class="px-4 py-2 text-sm font-display font-semibold bg-rose text-ink hover:bg-rose/90 clip-tac-sm">Reset Logs</button>
+  </div>`;
+}
+
+/* =========================================================
+   13. MASTER RENDER + EVENT BINDING
+========================================================= */
+
+function render() {
+  const app = document.getElementById("app");
+  if (STATE.view === "loading") {
+    app.innerHTML = `<div class="min-h-screen flex items-center justify-center"><i data-lucide="loader-2" class="w-8 h-8 text-amber-400 animate-spin"></i></div>`;
+  } else if (STATE.view === "auth") {
+    app.innerHTML = renderAuth();
+  } else if (STATE.view === "verify") {
+    app.innerHTML = renderVerify();
+  } else if (STATE.view === "player") {
+    app.innerHTML = renderPlayer();
+  } else if (STATE.view === "admin") {
+    app.innerHTML = renderAdmin();
+  }
+  if (window.lucide) lucide.createIcons();
+  bindEvents();
+  if (STATE.view === "admin") requestAnimationFrame(drawCharts);
+}
+
+function bindEvents() {
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  $("#btn-signout")?.addEventListener("click", signOutUser);
+  $("#btn-google")?.addEventListener("click", signInGoogle);
+
+  // ---- player: checklist toggles ----
+  $$(".drill-chk").forEach((cb) => {
+    cb.addEventListener("change", async () => {
+      const date = todayKey();
+      const current = STATE.todayLogs[STATE.mySlot] || { kills: "", damage: "", hsPercent: "", summary: "", status: "pending", coachNote: "", checklist: {} };
+      current.checklist = { ...current.checklist, [cb.dataset.drill]: cb.checked };
+      STATE.todayLogs[STATE.mySlot] = current;
+      // persist checklist-only change without re-running AI coach
+      if (DB.mode === "firebase") {
+        const { doc, setDoc } = fb.fsMod;
+        await setDoc(doc(fb.db, "daily_logs", date, "entries", STATE.mySlot), current, { merge: true });
+      } else {
+        const db = demoLoad();
+        if (!db.logs[date]) db.logs[date] = {};
+        db.logs[date][STATE.mySlot] = current;
+        demoSave(db);
+      }
+    });
+  });
+
+  // ---- player: fill sample report ----
+  $("#btn-sample")?.addEventListener("click", () => {
+    const form = $("#form-report");
+    form.kills.value = Math.floor(Math.random() * 12) + 2;
+    form.damage.value = Math.floor(Math.random() * 1800) + 400;
+    form.hsPercent.value = Math.floor(Math.random() * 40) + 10;
+    form.summary.value = "Ran rotation and zone-timing drills for 20 minutes, then reviewed yesterday's VOD for peek angles and recoil control in two ranked custom lobbies.";
+  });
+
+  // ---- player: submit report ----
+  $("#form-report")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("#btn-submit-report");
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Verifying with AI Coach...`;
+    if (window.lucide) lucide.createIcons();
+
+    const fd = new FormData(e.target);
+    const kills = parseInt(fd.get("kills"), 10);
+    const damage = parseInt(fd.get("damage"), 10);
+    const hsPercent = parseInt(fd.get("hsPercent"), 10);
+    const summary = fd.get("summary").toString();
+    const existingChecklist = (STATE.todayLogs[STATE.mySlot] || {}).checklist || {};
+    const checklistTotal = STATE.drills.length;
+    const checklistDone = Object.values(existingChecklist).filter(Boolean).length;
+
+    try {
+      const verdict = await runAICoach({ kills, damage, hsPercent, summary, checklistDone, checklistTotal });
+
+      await submitPlayerLog(STATE.mySlot, {
+        kills, damage, hsPercent, summary,
+        checklist: existingChecklist,
+        status: verdict.status,
+        coachNote: verdict.note,
+      });
+
+      toast(verdict.status === "verified" ? "Report verified by AI Coach." : "Report flagged — Needs Review.", verdict.status === "verified" ? "info" : "warn");
+      render();
+    } catch (err) {
+      console.error("Report submission failed:", err);
+      toast("Could not save your report. Check your connection and try again.", "error");
+      const submitBtn = document.getElementById("btn-submit-report");
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Submit Daily Report`;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+  });
+
+  // ---- admin: filters ----
+  $$(".roster-filter").forEach((b) => b.addEventListener("click", () => { STATE.rosterFilter = b.dataset.filter; render(); }));
+
+  // ---- admin: open modals ----
+  $("#btn-open-roster")?.addEventListener("click", () => { activeModal = "roster"; render(); });
+  $("#btn-open-drills")?.addEventListener("click", () => { activeModal = "drills"; render(); });
+  $("#btn-open-settings")?.addEventListener("click", () => { activeModal = "settings"; render(); });
+  $("#btn-reset-logs")?.addEventListener("click", () => { activeModal = "confirmReset"; render(); });
+  $("#modal-close")?.addEventListener("click", () => { activeModal = null; render(); });
+  $("#modal-backdrop")?.addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") { activeModal = null; render(); } });
+
+  // ---- admin: roster modal ----
+  $("#btn-add-slot")?.addEventListener("click", () => {
+    const key = "slot" + (Object.keys(STATE.roster).length + 1) + "_" + genId().slice(0, 3);
+    STATE.roster[key] = { approvedUID: "", defaultIGN: "", role: "Rusher", email: null, ign: null, uid: null, streak: 0, history: [] };
+    render();
+  });
+  $$(".btn-remove-slot").forEach((b) => b.addEventListener("click", async () => {
+    const key = b.dataset.slot;
+    delete STATE.roster[key];
+    await adminRemoveSlot(key);
+    render();
+  }));
+  $("#form-roster")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newRoster = {};
+    $$("#roster-rows tr[data-slot-row]").forEach((row) => {
+      const key = row.dataset.slotRow;
+      const approvedUID = row.querySelector('[data-field="approvedUID"]').value.trim();
+      const defaultIGN = row.querySelector('[data-field="defaultIGN"]').value.trim();
+      const role = row.querySelector('[data-field="role"]').value;
+      const approvedEmail = row.querySelector('[data-field="approvedEmail"]').value.trim().toLowerCase();
+      const prev = STATE.roster[key] || {};
+      newRoster[key] = { ...prev, approvedUID, defaultIGN, role, approvedEmail, email: approvedEmail || null };
+    });
+    STATE.roster = newRoster;
+    await adminSaveRoster(newRoster);
+    toast("Roster saved.", "info");
+    activeModal = null;
+    render();
+  });
+
+  // ---- admin: drills modal ----
+  $("#btn-add-drill")?.addEventListener("click", () => {
+    STATE.drills.push({ id: genId(), text: "" });
+    render();
+  });
+  $$(".btn-remove-drill").forEach((b) => b.addEventListener("click", () => {
+    STATE.drills = STATE.drills.filter((d) => d.id !== b.dataset.drill);
+    render();
+  }));
+  $("#form-drills")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const items = $$("#drill-rows [data-drill-row]").map((row) => ({
+      id: row.dataset.drillRow,
+      text: row.querySelector('[data-field="text"]').value.trim(),
+    })).filter((d) => d.text);
+    STATE.drills = items;
+    await adminSaveDrills(items);
+    toast("Drills updated.", "info");
+    activeModal = null;
+    render();
+  });
+
+  // ---- admin: settings modal ----
+  $("#form-settings")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const settings = { aiProxyUrl: fd.get("aiProxyUrl").toString().trim() };
+    STATE.settings = settings;
+    await adminSaveSettings(settings);
+    toast("AI Coach settings saved.", "info");
+    activeModal = null;
+    render();
+  });
+
+  // ---- admin: reset confirm ----
+  $("#btn-cancel-reset")?.addEventListener("click", () => { activeModal = null; render(); });
+  $("#btn-confirm-reset")?.addEventListener("click", async () => {
+    await adminResetTodayLogs();
+    toast("Today's logs were reset.", "warn");
+    activeModal = null;
+    render();
+  });
+}
+
+/* =========================================================
+   14. BOOTSTRAP
+========================================================= */
+
+async function boot() {
+  await initAdapter();
+
+  if (DB.mode === "firebase") {
+    subscribeLiveData();
+    fb.authMod.onAuthStateChanged(fb.auth, (user) => {
+      if (user) {
+        STATE.user = { email: user.email, name: user.displayName };
+        STATE.isAdmin = ADMIN_EMAILS.map((e) => e.toLowerCase()).includes((user.email || "").toLowerCase());
+        resolveSessionFromRoster();
+      } else {
+        STATE.user = null;
+        STATE.view = "auth";
+      }
+      render();
+    });
+  } else {
+    STATE.view = "auth";
+    render();
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
