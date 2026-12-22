@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FF Squad Tracker | Daily Drill Command Center</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for Squad Performance Charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <!-- Google Fonts: Inter & Rajdhani for crisp esports typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        esports: ['Rajdhani', 'sans-serif'],
+                    },
+                    colors: {
+                        obsidian: {
+                            950: '#07090e',
+                            900: '#0d111a',
+                            800: '#151b29',
+                            700: '#1e273a',
+                        },
+                        flame: {
+                            400: '#fb923c',
+                            500: '#f97316',
+                            600: '#ea580c',
+                        },
+                        cyber: {
+                            400: '#22d3ee',
+                            500: '#06b6d4',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #07090e;
+            background-image: 
+                radial-gradient(circle at 15% 10%, rgba(249, 115, 22, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 85% 90%, rgba(6, 182, 212, 0.07) 0%, transparent 40%);
+            min-height: 100vh;
+            color: #f1f5f9;
+        }
+        .glass-card {
+            background: rgba(21, 27, 41, 0.78);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .tactical-grid {
+            background-image: linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+            background-size: 28px 28px;
+        }
+        .glow-flame { box-shadow: 0 0 18px rgba(249, 115, 22, 0.35); }
+        .glow-cyber { box-shadow: 0 0 18px rgba(6, 182, 212, 0.3); }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0d111a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #f97316; }
+        .fade-in { animation: fadeIn 0.25s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-flame-500/30 selection:text-flame-400">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-40 border-b border-white/10 bg-obsidian-950/85 backdrop-blur-md">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3 cursor-pointer" onclick="app.navigate('login')">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-flame-500 to-amber-600 flex items-center justify-center glow-flame">
+                    <i data-lucide="flame" class="w-5 h-5 text-white fill-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-esports font-bold text-xl leading-none tracking-wider text-white">
+                        FF<span class="text-flame-500">SQUAD</span> HQ
+                    </h1>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">Daily Drill Tracker</p>
+                </div>
+            </div>
+
+            <!-- Right Controls -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div id="sync-badge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-obsidian-800 border border-white/10 text-slate-300">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="sync-text">Connecting...</span>
+                </div>
+
+                <!-- View Switcher (visible when logged in as Admin or in Demo Mode) -->
+                <div id="view-switcher" class="hidden flex items-center bg-obsidian-800 p-1 rounded-xl border border-white/10">
+                    <button onclick="app.switchView('player')" id="btn-nav-player" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all text-slate-300 hover:text-white">
+                        Player
+                    </button>
+                    <button onclick="app.switchView('admin')" id="btn-nav-admin" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all text-slate-300 hover:text-white">
+                        Admin
+                    </button>
+                </div>
+
+                <!-- GitHub Pages Hosting Guide Button -->
+                <button onclick="app.toggleModal('github-modal', true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-xs font-semibold text-cyber-400 transition-all" title="How to host on GitHub Pages">
+                    <i data-lucide="github" class="w-3.5 h-3.5"></i>
+                    <span class="hidden md:inline">GitHub Host Guide</span>
+                </button>
+
+                <!-- Logout Button -->
+                <button id="btn-logout" onclick="app.logout()" class="hidden p-2 rounded-xl bg-obsidian-800 hover:bg-red-500/20 border border-white/10 hover:border-red-500/40 text-slate-400 hover:text-red-400 transition-all" title="Sign Out">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- Notification Toast -->
+        <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+        <!-- ==================== VIEW 1: LOGIN & GOOGLE AUTH SCREEN ==================== -->
+        <section id="view-login" class="fade-in max-w-4xl mx-auto py-4 sm:py-8">
+            <div class="text-center mb-8 sm:mb-10">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-flame-500/10 border border-flame-500/30 text-flame-400 text-xs font-semibold mb-4">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Google Login + UID Whitelist Verification
+                </div>
+                <h2 class="font-esports text-3xl sm:text-5xl font-bold tracking-wide text-white mb-3">
+                    DROP IN. <span class="text-transparent bg-clip-text bg-gradient-to-r from-flame-400 to-amber-500">TRAIN HARD.</span> RANK UP.
+                </h2>
+                <p class="text-slate-400 text-sm sm:text-base max-w-xl mx-auto">
+                    Sign in with your Google account and verify your Free Fire UID against the Captain's approved roster to log today's drills.
+                </p>
+            </div>
+
+            <div class="grid md:grid-cols-5 gap-6">
+                <!-- Left: Google Sign-In & UID Demo Card -->
+                <div class="md:col-span-3 glass-card rounded-2xl p-6 flex flex-col justify-between">
+                    <div>
+                        <h3 class="font-esports text-2xl font-bold text-white flex items-center gap-2 mb-2">
+                            <i data-lucide="users" class="w-5 h-5 text-flame-500"></i>
+                            Player Sign-In
+                        </h3>
+                        <p class="text-xs text-slate-400 mb-6 leading-relaxed">
+                            First-time players will be asked for their <strong>In-Game Name (IGN)</strong> and <strong>Free Fire UID</strong>. Only UIDs pre-approved by the Admin can enter.
+                        </p>
+
+                        <!-- Real Google Sign-In Button -->
+                        <button onclick="app.signInWithGoogle()" class="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-semibold text-sm flex items-center justify-center gap-3 transition-all shadow-lg mb-4">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24">
+                                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                            </svg>
+                            Continue with Google
+                        </button>
+
+                        <div id="demo-auth-note" class="bg-obsidian-950/80 border border-white/10 rounded-xl p-3 text-xs text-slate-400">
+                            <span class="text-amber-400 font-semibold">Quick Test (Demo Mode):</span> Click a squad slot below to jump straight in without configuring Firebase yet.
+                        </div>
+                    </div>
+
+                    <!-- Demo Roster Quick-Select -->
+                    <div id="demo-roster-section" class="mt-5 pt-4 border-t border-white/10">
+                        <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-esports text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="list-checks" class="w-4 h-4 text-flame-400"></i> Active Daily Routine
+                        </h3>
+                        <button onclick="app.toggleModal('edit-drills-modal', true)" class="text-xs text-cyber-400 hover:underline font-medium">Modify List</button>
+                    </div>
+                    <div id="admin-drill-pills" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <!-- Squad Readiness & Filter Bar -->
+                <div class="glass-card rounded-2xl p-4 sm:p-5 tactical-grid flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-flame-500/15 border border-flame-500/30 flex items-center justify-center text-flame-400">
+                            <i data-lucide="activity" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold uppercase tracking-wider text-white">Squad Combat Telemetry</div>
+                            <div id="admin-readiness-label" class="text-xs text-slate-400">Live roster verification &amp; match performance</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-obsidian-950/90 p-1 rounded-xl border border-white/10 self-start sm:self-auto">
+                        <button onclick="app.setRosterFilter('all')" id="filter-btn-all" class="px-3 py-1 rounded-lg text-xs font-semibold bg-flame-500 text-white transition-all">All</button>
+                        <button onclick="app.setRosterFilter('Verified')" id="filter-btn-Verified" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all">Verified</button>
+                        <button onclick="app.setRosterFilter('Pending')" id="filter-btn-Pending" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all">Pending</button>
+                    </div>
+                </div>
+
+                <!-- Squad Roster Table -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 1B: UID VERIFICATION GATE ==================== -->
+        <section id="view-verify-uid" class="hidden fade-in max-w-md mx-auto py-8 sm:py-12">
+            <div class="glass-card rounded-2xl p-6 sm:p-8 border border-flame-500/30">
+                <div class="w-12 h-12 rounded-2xl bg-flame-500/15 border border-flame-500/30 flex items-center justify-center mb-4 mx-auto">
+                    <i data-lucide="fingerprint" class="w-6 h-6 text-flame-400"></i>
+                </div>
+                <h2 class="font-esports text-2xl sm:text-3xl font-bold text-white text-center mb-1">Verify Squad Identity</h2>
+                <p class="text-xs text-slate-400 text-center mb-6">
+                    Signed in as <span id="verify-google-email" class="text-cyber-400 font-medium">player@gmail.com</span>. Enter your Free Fire IGN and UID to unlock the portal.
+                </p>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">In-Game Name (IGN)</label>
+                        <input type="text" id="verify-ign-input" placeholder="e.g. IND_Blaze" class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-flame-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Free Fire UID</label>
+                        <input type="text" id="verify-uid-input" placeholder="e.g. 1234567890" class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-flame-500">
+                        <p class="text-[11px] text-slate-500 mt-1.5">Sample approved UIDs in Demo Mode: <span class="text-slate-300 font-mono">100001</span> to <span class="text-slate-300 font-mono">100005</span></p>
+                    </div>
+
+                    <div id="verify-error-box" class="hidden rounded-xl p-3 bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-start gap-2">
+                        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5 text-red-400"></i>
+                        <span id="verify-error-text">UID not found in the approved squad whitelist.</span>
+                    </div>
+
+                    <button onclick="app.verifyPlayerUid()" class="w-full py-3 rounded-xl bg-gradient-to-r from-flame-500 to-amber-600 hover:from-flame-400 hover:to-amber-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all glow-flame">
+                        <i data-lucide="check-circle" class="w-4 h-4"></i>
+                        Verify UID &amp; Enter
+                    </button>
+
+                    <button onclick="app.logout()" class="w-full py-2 text-xs text-slate-400 hover:text-white transition-colors">
+                        &larr; Back to Login
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 2: PLAYER PORTAL ==================== -->
+        <section id="view-player" class="hidden fade-in space-y-6">
+            <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-l-4 border-l-flame-500">
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-flame-500/20 to-amber-500/10 border border-flame-500/40 flex items-center justify-center text-flame-400 font-esports font-bold text-2xl" id="player-avatar">
+                        P1
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 id="player-name" class="font-esports text-2xl sm:text-3xl font-bold text-white leading-none">Player 1</h2>
+                            <span id="player-role-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-flame-500/15 text-flame-400 border border-flame-500/30">Rusher</span>
+                            <span id="player-uid-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-obsidian-950 text-slate-400 border border-white/10">UID: —</span>
+                        </div>
+                        <p id="player-date" class="text-xs text-slate-400 mt-1.5 flex items-center gap-1.5">
+                            <i data-lucide="calendar" class="w-3.5 h-3.5"></i> Today's Session
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <div class="bg-obsidian-950/70 border border-white/10 rounded-xl px-4 py-2.5 text-center">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Current Streak</div>
+                        <div class="font-esports text-xl font-bold text-amber-400 flex items-center justify-center gap-1">
+                            <i data-lucide="zap" class="w-4 h-4 fill-amber-400"></i>
+                            <span id="player-streak">0</span> Days
+                        </div>
+                    </div>
+                    <div class="bg-obsidian-950/70 border border-white/10 rounded-xl px-4 py-2.5 text-center min-w-[125px]">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Today's Status</div>
+                        <div id="player-today-status-text" class="text-xs font-bold mt-1 text-slate-300">Not Submitted</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-5 space-y-6">
+                    <div class="glass-card rounded-2xl p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-esports text-xl font-bold text-white flex items-center gap-2">
+                                <i data-lucide="target" class="w-5 h-5 text-flame-500"></i>
+                                Today's Assigned Drills
+                            </h3>
+                            <span class="text-[11px] font-semibold text-cyber-400 bg-cyber-500/10 border border-cyber-500/20 px-2.5 py-0.5 rounded-full">
+                                Required
+                            </span>
+                        </div>
+
+                        <ul id="player-drill-list" class="space-y-3"></ul>
+
+                        <div class="mt-5 pt-4 border-t border-white/10 text-xs text-slate-400 flex items-start gap-2">
+                            <i data-lucide="info" class="w-4 h-4 text-cyber-400 shrink-0 mt-0.5"></i>
+                            <p>Check off drills as you go, then describe what you completed in the log box. Our AI Coach will verify your report.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 space-y-6">
+                    <div class="glass-card rounded-2xl p-5 sm:p-6">
+                        <h3 class="font-esports text-xl font-bold text-white flex items-center gap-2 mb-1">
+                            <i data-lucide="bot" class="w-5 h-5 text-cyber-400"></i>
+                            Submit Daily Drill Log &amp; Stats
+                        </h3>
+                        <p class="text-xs text-slate-400 mb-4">
+                            Enter today's combat stats and mention the drills you completed. Our AI Coach will verify your report.
+                        </p>
+
+                        <div class="grid grid-cols-3 gap-3 mb-4">
+                            <div>
+                                <label for="stat-kills" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Kills</label>
+                                <input type="number" id="stat-kills" min="0" placeholder="e.g. 18" class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-flame-500">
+                            </div>
+                            <div>
+                                <label for="stat-damage" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Damage Dealt</label>
+                                <input type="number" id="stat-damage" min="0" placeholder="e.g. 6450" class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-flame-500">
+                            </div>
+                            <div>
+                                <label for="stat-headshot" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Headshot %</label>
+                                <input type="number" id="stat-headshot" min="0" max="100" placeholder="0–100" class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-flame-500">
+                            </div>
+                        </div>
+
+                        <textarea id="drill-submission-input" rows="5" placeholder="Example: Finished 25 mins Training Ground headshot drills (avg 62% HS rate). Played 3 Lone Wolf matches (won 2, 14 kills total). Completed 2 BR Custom Scrims with the squad and practiced fast gloo wall crouch sensitivity for 10 mins." class="w-full bg-obsidian-950 border border-white/15 rounded-xl p-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-flame-500 resize-none mb-4"></textarea>
+
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <button type="button" onclick="app.fillSampleSubmission()" class="text-xs text-slate-400 hover:text-cyber-400 flex items-center gap-1.5 transition-colors">
+                                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Fill sample report
+                            </button>
+
+                            <button id="btn-submit-drill" onclick="app.submitAndVerifyDrill()" class="px-6 py-3 rounded-xl bg-gradient-to-r from-flame-500 to-amber-600 hover:from-flame-400 hover:to-amber-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all glow-flame">
+                                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                <span id="btn-submit-text">AI Verify &amp; Submit</span>
+                            </button>
+                        </div>
+
+                        <div id="ai-result-box" class="hidden mt-5 rounded-xl p-4 border fade-in">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span id="ai-result-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"></span>
+                                <span class="text-[11px] text-slate-400 flex items-center gap-1">
+                                    <i data-lucide="cpu" class="w-3 h-3"></i> Gemini AI Coach
+                                </span>
+                            </div>
+                            <p id="ai-result-feedback" class="text-sm text-slate-200 leading-relaxed"></p>
+                        </div>
+                    </div>
+
+                    <div class="glass-card rounded-2xl p-5 sm:p-6">
+                        <h3 class="font-esports text-lg font-bold text-white flex items-center gap-2 mb-4">
+                            <i data-lucide="history" class="w-4 h-4 text-slate-400"></i>
+                            Recent History
+                        </h3>
+                        <div id="player-history-list" class="space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 3: ADMIN DASHBOARD ==================== -->
+        <section id="view-admin" class="hidden fade-in space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                    <div class="inline-flex items-center gap-1.5 text-cyber-400 text-xs font-bold uppercase tracking-wider mb-1">
+                        <i data-lucide="shield" class="w-3.5 h-3.5"></i> Captain's Command Center
+                    </div>
+                    <h2 class="font-esports text-3xl sm:text-4xl font-bold text-white leading-none">
+                        Squad Daily Completion
+                    </h2>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="app.toggleModal('whitelist-modal', true)" class="px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-400 flex items-center gap-2 transition-all">
+                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                        Manage UIDs
+                    </button>
+                    <button onclick="app.toggleModal('proxy-modal', true)" class="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 border border-cyber-500/30 text-xs font-semibold text-cyber-400 flex items-center gap-2 transition-all">
+                        <i data-lucide="webhook" class="w-3.5 h-3.5"></i>
+                        AI Proxy URL
+                    </button>
+                    <button onclick="app.toggleModal('edit-drills-modal', true)" class="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-xs font-semibold text-white flex items-center gap-2 transition-all">
+                        <i data-lucide="edit-3" class="w-3.5 h-3.5 text-flame-400"></i>
+                        Edit Drills
+                    </button>
+                    <button onclick="app.confirmResetDay()" class="px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-semibold text-red-400 flex items-center gap-2 transition-all">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        Reset Day
+                    </button>
+                </div>
+            </div>
+
+            <!-- Summary KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-emerald-500">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Completed Today</span>
+                        <div class="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+                        </div>
+                    </div>
+                    <div class="font-esports text-3xl sm:text-4xl font-bold text-white">
+                        <span id="admin-stat-completed">0</span> <span class="text-xl text-slate-500">/ <span id="admin-stat-total">5</span></span>
+                    </div>
+                    <div class="w-full bg-obsidian-950 rounded-full h-1.5 mt-3 overflow-hidden">
+                        <div id="admin-progress-bar" class="bg-gradient-to-r from-emerald-500 to-cyber-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-flame-500">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Pending Players</span>
+                        <div class="w-8 h-8 rounded-lg bg-flame-500/15 flex items-center justify-center">
+                            <i data-lucide="clock" class="w-4 h-4 text-flame-400"></i>
+                        </div>
+                    </div>
+                    <div id="admin-stat-pending" class="font-esports text-3xl sm:text-4xl font-bold text-white">5</div>
+                    <p class="text-xs text-slate-400 mt-2">Players yet to be fully verified</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-cyber-500">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Avg Headshot %</span>
+                        <div class="w-8 h-8 rounded-lg bg-cyber-500/15 flex items-center justify-center">
+                            <i data-lucide="crosshair" class="w-4 h-4 text-cyber-400"></i>
+                        </div>
+                    </div>
+                    <div class="font-esports text-3xl sm:text-4xl font-bold text-cyber-400">
+                        <span id="admin-stat-avg-hs">0</span>%
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2">Across submitted squad logs</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 border-t-2 border-t-amber-500">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Squad Kills</span>
+                        <div class="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center">
+                            <i data-lucide="swords" class="w-4 h-4 text-amber-400"></i>
+                        </div>
+                    </div>
+                    <div id="admin-stat-total-kills" class="font-esports text-3xl sm:text-4xl font-bold text-amber-400">0</div>
+                    <p class="text-xs text-slate-400 mt-2">Combined kills logged today</p>
+                </div>
+            </div>
+
+            <!-- Performance Charts -->
+            <div class="grid lg:grid-cols-2 gap-6">
+                <div class="glass-card rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-esports text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="bar-chart-3" class="w-4 h-4 text-flame-400"></i>
+                            Kills &amp; Damage Comparison
+                        </h3>
+                        <span class="text-[11px] text-slate-400">Today's Stats</span>
+                    </div>
+                    <div class="relative h-64 w-full">
+                        <canvas id="chart-kills-damage"></canvas>
+                    </div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-esports text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="target" class="w-4 h-4 text-cyber-400"></i>
+                            Headshot % by Player
+                        </h3>
+                        <span class="text-[11px] text-slate-400">0–100% Accuracy</span>
+                    </div>
+                    <div class="relative h-64 w-full">
+                        <canvas id="chart-headshot"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Today's Drill Checklist Preview -->
+            <div class="glass-card rounded-2xl p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="font-esports text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="list-checks" class="w-4 h-4 text-flame-400"></i> Active Daily Routine
+                    </h3>
+                    <button onclick="app.toggleModal('edit-drills-modal', true)" class="text-xs text-cyber-400 hover:underline font-medium">Modify List</button>
+                </div>
+                <div id="admin-drill-pills" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- Squad Roster Table -->
+            <div class="glass-card rounded-2xl overflow-hidden">
+                <div class="p-5 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 class="font-esports text-xl font-bold text-white">Squad Roster Status</h3>
+                    <span class="text-xs text-slate-400" id="admin-today-date">Today</span>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-white/10 bg-obsidian-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+                                <th class="py-3.5 px-5 font-semibold">Player &amp; UID</th>
+                                <th class="py-3.5 px-4 font-semibold">Status</th>
+                                <th class="py-3.5 px-3 font-semibold text-right">Kills</th>
+                                <th class="py-3.5 px-3 font-semibold text-right">Damage</th>
+                                <th class="py-3.5 px-3 font-semibold text-right">HS %</th>
+                                <th class="py-3.5 px-4 font-semibold min-w-[200px]">Logged Summary</th>
+                                <th class="py-3.5 px-5 font-semibold min-w-[200px]">AI Coach Note</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-roster-tbody" class="divide-y divide-white/5 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== MODAL: MANAGE UID WHITELIST ==================== -->
+    <div id="whitelist-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-xl w-full p-6 border border-emerald-500/30 fade-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-esports text-2xl font-bold text-white flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-emerald-400"></i> Approved Roster UIDs
+                </h3>
+                <button onclick="app.toggleModal('whitelist-modal', false)" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-4">
+                Only players whose Free Fire UID is listed below can verify their account and log in with Google.
+            </p>
+
+            <div class="grid sm:grid-cols-3 gap-2 mb-4">
+                <input type="text" id="wl-uid-input" placeholder="UID (e.g. 198273645)" class="bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                <input type="text" id="wl-ign-input" placeholder="Default IGN" class="bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                <div class="flex gap-2">
+                    <input type="text" id="wl-role-input" placeholder="Role (Rusher)" class="flex-1 bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                    <button onclick="app.addWhitelistPlayer()" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-obsidian-950 font-bold text-xs">Add</button>
+                </div>
+            </div>
+
+            <div id="whitelist-rows" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: EDIT DAILY DRILLS ==================== -->
+    <div id="edit-drills-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-lg w-full p-6 border border-white/15 fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-esports text-2xl font-bold text-white flex items-center gap-2">
+                    <i data-lucide="edit-3" class="w-5 h-5 text-flame-500"></i> Edit Today's Drills
+                </h3>
+                <button onclick="app.toggleModal('edit-drills-modal', false)" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-3">Enter one drill per line. The AI Coach will automatically verify player submissions against this updated checklist.</p>
+            <textarea id="edit-drills-textarea" rows="6" class="w-full bg-obsidian-950 border border-white/15 rounded-xl p-3.5 text-sm text-white focus:outline-none focus:border-flame-500 mb-4"></textarea>
+            <div class="flex justify-end gap-2">
+                <button onclick="app.toggleModal('edit-drills-modal', false)" class="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 text-xs font-semibold text-slate-300">Cancel</button>
+                <button onclick="app.saveDailyDrills()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-flame-500 to-amber-600 hover:from-flame-400 hover:to-amber-500 text-white text-xs font-bold">Save Drills</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: RESET CONFIRMATION ==================== -->
+    <div id="reset-confirm-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-md w-full p-6 border border-red-500/30 fade-in">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center">
+                    <i data-lucide="alert-triangle" class="w-5 h-5 text-red-400"></i>
+                </div>
+                <h3 class="font-esports text-2xl font-bold text-white">Reset Today's Logs?</h3>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed mb-5">
+                This will clear today's drill submissions and stats for all players. Player streaks and past history will be kept.
+            </p>
+            <div class="flex justify-end gap-2">
+                <button onclick="app.toggleModal('reset-confirm-modal', false)" class="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 text-xs font-semibold text-slate-300">Cancel</button>
+                <button onclick="app.executeResetDay()" class="px-5 py-2 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-bold">Reset Logs</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: CONFIGURE CLOUDFLARE PROXY URL ==================== -->
+    <div id="proxy-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-lg w-full p-6 border border-cyber-500/30 fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-esports text-2xl font-bold text-white flex items-center gap-2">
+                    <i data-lucide="webhook" class="w-5 h-5 text-cyber-400"></i> Cloudflare Worker Proxy URL
+                </h3>
+                <button onclick="app.toggleModal('proxy-modal', false)" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-3 leading-relaxed">
+                Optional: When hosting on GitHub Pages, paste your Cloudflare Worker URL here so your Gemini API key stays secret on the server. Leave blank to use the built-in smart fallback verifier.
+            </p>
+            <input type="url" id="proxy-url-input" placeholder="https://ff-ai-proxy.yourname.workers.dev" class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyber-500 mb-4">
+            <div class="flex justify-end gap-2">
+                <button onclick="app.toggleModal('proxy-modal', false)" class="px-4 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 text-xs font-semibold text-slate-300">Cancel</button>
+                <button onclick="app.saveProxyUrl()" class="px-5 py-2 rounded-xl bg-cyber-500 hover:bg-cyber-400 text-obsidian-950 text-xs font-bold">Save Proxy URL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: GITHUB PAGES HOSTING GUIDE ==================== -->
+    <div id="github-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-xl w-full p-6 border border-cyber-500/30 fade-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-esports text-2xl font-bold text-white flex items-center gap-2">
+                    <i data-lucide="github" class="w-5 h-5 text-cyber-400"></i> Hosting on GitHub Pages (Free)
+                </h3>
+                <button onclick="app.toggleModal('github-modal', false)" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-sm text-slate-300">
+                <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 text-xs text-emerald-200 flex gap-2.5">
+                    <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5"></i>
+                    <div>
+                        <strong class="block text-emerald-300 mb-0.5">fg-esports-hq Config Wired In</strong>
+                        Your Firebase config is already inside this file. Just add your Gmail to <code class="text-white">ADMIN_EMAILS</code> and add <code class="text-white">arkcoder102.github.io</code> to Firebase Authorized Domains.
+                    </div>
+                </div>
+
+                <ol class="list-decimal list-inside space-y-2.5 text-xs sm:text-sm leading-relaxed">
+                    <li>Upload this file as <code class="bg-obsidian-950 px-1.5 py-0.5 rounded text-flame-400">index.html</code> in your GitHub repository.</li>
+                    <li>Go to <strong>Settings &rarr; Pages &rarr; Branch: main &rarr; Save</strong>.</li>
+                    <li>In <strong>Firebase Console &rarr; Authentication &rarr; Sign-in method</strong>, enable <strong>Google</strong>.</li>
+                    <li>Under <strong>Authentication &rarr; Settings &rarr; Authorized domains</strong>, add <code class="bg-obsidian-950 px-1.5 py-0.5 rounded text-cyber-400">arkcoder102.github.io</code>.</li>
+                    <li>Create a <strong>Firestore Database</strong> (start in test mode, then lock down rules later).</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs & App Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // ============================================================
+        // STEP 1: FIREBASE CONFIG (fg-esports-hq)
+        // ============================================================
+        const YOUR_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyCVMLaujOzb0ufY4wzL2xQ0xo68KX018xQ",
+            authDomain: "fg-esports-hq.firebaseapp.com",
+            projectId: "fg-esports-hq",
+            storageBucket: "fg-esports-hq.firebasestorage.app",
+            messagingSenderId: "614729279213",
+            appId: "1:614729279213:web:f841cd287c84d527e6cee4"
+        };
+
+        // ============================================================
+        // STEP 2: ADD YOUR ADMIN GOOGLE EMAIL(S) HERE
+        // ============================================================
+        const ADMIN_EMAILS = ["your-admin-email@gmail.com"];
+
+        // Default 5-Player Free Fire Squad State (with approved UIDs)
+        const DEFAULT_STATE = {
+            dateKey: new Date().toISOString().split('T')[0],
+            proxyUrl: "",
+            drills: [
+                "20 mins Training Ground Headshot & One-Tap Drills",
+                "3 Lone Wolf Matches (Focus on 1v1 movement)",
+                "2 CS or BR Custom Scrims with Squad",
+                "10 mins Sensitivity & Fast Gloo Wall Speed Practice"
+            ],
+            players: [
+                { id: "p1", slot: "P1", uid: "100001", email: "", name: "IND_Blaze", role: "Rusher", streak: 5,
+                  today: {
+                      status: "Verified", kills: 21, damage: 7840, headshot: 64,
+                      summary: "30m training ground one-taps, 3 Lone Wolf wins (11 kills), 2 BR custom scrims (10 kills), 10m gloo wall drills.",
+                      note: "Explosive entry stats today! 64% HS rate with high damage output.",
+                      timestamp: "18:40"
+                  },
+                  history: [{ date: "Yesterday", status: "Verified", summary: "30m training ground one-taps, 3 Lone Wolf wins, 2 BR scrims, gloo wall drills.", note: "Great consistency on entry frag drills!" }]
+                },
+                { id: "p2", slot: "P2", uid: "100002", email: "", name: "IND_Scope", role: "Sniper", streak: 7,
+                  today: {
+                      status: "Verified", kills: 15, damage: 6920, headshot: 72,
+                      summary: "25m double-AWM & M82B training ground drills, 3 Lone Wolf matches, 2 CS scrims, sensitivity fine-tuning.",
+                      note: "Crisp sniper precision—72% headshot rate and strong cover damage.",
+                      timestamp: "19:05"
+                  },
+                  history: [] },
+                { id: "p3", slot: "P3", uid: "100003", email: "", name: "IND_Mind", role: "IGL", streak: 6,
+                  today: {
+                      status: "Needs Review", kills: 9, damage: 4120, headshot: 48,
+                      summary: "Played 2 BR scrims and did quick warm-up before match.",
+                      note: "Good scrim participation, but please confirm Training Ground & Lone Wolf drills for full verification.",
+                      timestamp: "19:22"
+                  },
+                  history: [] },
+                { id: "p4", slot: "P4", uid: "100004", email: "", name: "IND_Ghost", role: "Flanker", streak: 2, today: null, history: [] },
+                { id: "p5", slot: "P5", uid: "100005", email: "", name: "IND_Aegis", role: "Support", streak: 3, today: null, history: [] }
+            ]
+        };
+
+        class SquadTrackerApp {
+            constructor() {
+                this.state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+                this.selectedPlayerId = "p1";
+                this.currentRole = null;
+                this.currentView = "login";
+                this.auth = null;
+                this.db = null;
+                this.user = null;
+                this.pendingGoogleEmail = null;
+                this.usingCloud = false;
+                this.rosterFilter = "all";
+                this.charts = { killsDamage: null, headshot: null };
+
+                this.initIcons();
+                this.renderLoginRoster();
+                this.initFirebase();
+            }
+
+            initIcons() {
+                if (window.lucide) lucide.createIcons();
+            }
+
+            async initFirebase() {
+                const syncBadge = document.getElementById('sync-badge');
+                try {
+                    const activeConfig = YOUR_FIREBASE_CONFIG || (typeof __firebase_config !== 'undefined' && __firebase_config ? JSON.parse(__firebase_config) : null);
+                    if (!activeConfig) throw new Error("No config (Demo Mode)");
+
+                    const fbApp = initializeApp(activeConfig);
+                    this.auth = getAuth(fbApp);
+                    this.db = getFirestore(fbApp);
+
+                    this.usingCloud = true;
+                    syncBadge.classList.remove('hidden');
+                    syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Firebase Live</span>`;
+
+                    const docRef = doc(this.db, 'squadState', 'main');
+                    const snap = await getDoc(docRef);
+                    if (!snap.exists()) {
+                        await setDoc(docRef, this.state);
+                    }
+
+                    onSnapshot(docRef, (snapshot) => {
+                        if (snapshot.exists()) {
+                            const data = snapshot.data();
+                            if (data && data.players && data.drills) {
+                                this.state = data;
+                                this.refreshCurrentUI();
+                            }
+                        }
+                    }, (err) => {
+                        console.warn("Firestore listener error:", err.message);
+                        this.showToast("Firestore read blocked — check Firestore rules (test mode).", "warning");
+                    });
+
+                    onAuthStateChanged(this.auth, (user) => {
+                        this.user = user;
+                        if (user && user.email) {
+                            this.handleGoogleUserSignedIn(user.email);
+                        }
+                    });
+                } catch (e) {
+                    this.usingCloud = false;
+                    syncBadge.classList.remove('hidden');
+                    syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>Demo Mode</span>`;
+                }
+            }
+
+            async persistState() {
+                if (this.usingCloud && this.db) {
+                    try {
+                        await setDoc(doc(this.db, 'squadState', 'main'), this.state);
+                    } catch (err) {
+                        console.warn("Save error:", err.message);
+                        this.showToast("Could not save to Firestore: " + err.message, "error");
+                    }
+                }
+            }
+
+            async signInWithGoogle() {
+                if (!this.usingCloud || !this.auth) {
+                    this.showToast("Firebase not connected yet — opening Demo UID Gate so you can test the flow!", "info");
+                    this.openUidVerificationDemo();
+                    return;
+                }
+                try {
+                    const provider = new GoogleAuthProvider();
+                    const result = await signInWithPopup(this.auth, provider);
+                    if (result.user?.email) {
+                        this.handleGoogleUserSignedIn(result.user.email);
+                    }
+                } catch (err) {
+                    this.showToast("Google Sign-In failed: " + err.message, "error");
+                }
+            }
+
+            handleGoogleUserSignedIn(email) {
+                const lowerEmail = email.toLowerCase();
+                // 1. Check if Admin
+                if (ADMIN_EMAILS.map(e => e.toLowerCase()).includes(lowerEmail)) {
+                    this.currentRole = 'admin';
+                    this.navigate('admin');
+                    this.showToast(`Welcome back, Captain (${email})!`, "success");
+                    return;
+                }
+                // 2. Check if already linked to a verified UID
+                const linkedPlayer = this.state.players.find(p => (p.email || '').toLowerCase() === lowerEmail);
+                if (linkedPlayer) {
+                    this.selectedPlayerId = linkedPlayer.id;
+                    this.currentRole = 'player';
+                    this.navigate('player');
+                    return;
+                }
+                // 3. Otherwise send to UID Verification Gate
+                this.pendingGoogleEmail = email;
+                document.getElementById('verify-google-email').textContent = email;
+                document.getElementById('verify-error-box').classList.add('hidden');
+                this.navigate('verify-uid');
+            }
+
+            openUidVerificationDemo() {
+                this.pendingGoogleEmail = "demo.player@gmail.com";
+                document.getElementById('verify-google-email').textContent = this.pendingGoogleEmail;
+                document.getElementById('verify-error-box').classList.add('hidden');
+                this.navigate('verify-uid');
+            }
+
+            async verifyPlayerUid() {
+                const ign = document.getElementById('verify-ign-input').value.trim();
+                const uid = document.getElementById('verify-uid-input').value.trim();
+                const errBox = document.getElementById('verify-error-box');
+                const errText = document.getElementById('verify-error-text');
+
+                if (!ign || !uid) {
+                    errText.textContent = "Please enter both your In-Game Name and Free Fire UID.";
+                    errBox.classList.remove('hidden');
+                    return;
+                }
+
+                const match = this.state.players.find(p => String(p.uid).trim() === uid);
+                if (!match) {
+                    errText.textContent = `UID "${uid}" is not on the approved squad whitelist. Ask your Team Admin to add your UID first.`;
+                    errBox.classList.remove('hidden');
+                    return;
+                }
+
+                // Link Google email & update IGN
+                match.name = ign;
+                if (this.pendingGoogleEmail) match.email = this.pendingGoogleEmail;
+                this.selectedPlayerId = match.id;
+                await this.persistState();
+
+                errBox.classList.add('hidden');
+                this.currentRole = 'player';
+                this.navigate('player');
+                this.showToast(`UID verified! Welcome to the squad, ${ign}.`, "success");
+            }
+
+            showToast(message, type = 'info') {
+                const container = document.getElementById('toast-container');
+                const colors = {
+                    success: 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200',
+                    warning: 'border-amber-500/40 bg-amber-950/90 text-amber-200',
+                    error: 'border-red-500/40 bg-red-950/90 text-red-200',
+                    info: 'border-cyber-500/40 bg-obsidian-900/95 text-slate-200'
+                };
+                const toast = document.createElement('div');
+                toast.className = `pointer-events-auto border rounded-xl px-4 py-3 text-xs font-medium shadow-xl backdrop-blur-md fade-in flex items-center gap-2 ${colors[type] || colors.info}`;
+                toast.innerHTML = `<span>${message}</span>`;
+                container.appendChild(toast);
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transition = 'opacity 0.3s ease';
+                    setTimeout(() => toast.remove(), 300);
+                }, 3500);
+            }
+
+            toggleModal(modalId, show) {
+                const el = document.getElementById(modalId);
+                if (!el) return;
+                if (show) {
+                    if (modalId === 'edit-drills-modal') {
+                        document.getElementById('edit-drills-textarea').value = this.state.drills.join('\n');
+                    }
+                    if (modalId === 'proxy-modal') {
+                        document.getElementById('proxy-url-input').value = this.state.proxyUrl || '';
+                    }
+                    if (modalId === 'whitelist-modal') {
+                        this.renderWhitelistModal();
+                    }
+                    el.classList.remove('hidden');
+                } else {
+                    el.classList.add('hidden');
+                }
+                this.initIcons();
+            }
+
+            renderWhitelistModal() {
+                const container = document.getElementById('whitelist-rows');
+                container.innerHTML = this.state.players.map(p => `
+                    <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-obsidian-950/70 border border-white/10 text-xs">
+                        <div>
+                            <div class="font-bold text-white">${this.escapeHtml(p.name)} <span class="text-slate-400 font-normal">(${this.escapeHtml(p.role)})</span></div>
+                            <div class="text-[11px] text-cyber-400 font-mono">UID: ${this.escapeHtml(p.uid || 'Not set')} ${p.email ? '• ' + this.escapeHtml(p.email) : ''}</div>
+                        </div>
+                        <button onclick="app.removeWhitelistPlayer('${p.id}')" class="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/25 text-red-400" title="Remove">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                `).join('');
+                this.initIcons();
+            }
+
+            async addWhitelistPlayer() {
+                const uid = document.getElementById('wl-uid-input').value.trim();
+                const ign = document.getElementById('wl-ign-input').value.trim() || 'NewPlayer';
+                const role = document.getElementById('wl-role-input').value.trim() || 'Flex';
+                if (!uid) {
+                    this.showToast("Enter a Free Fire UID first.", "warning");
+                    return;
+                }
+                if (this.state.players.some(p => p.uid === uid)) {
+                    this.showToast("That UID is already in the whitelist.", "warning");
+                    return;
+                }
+                const nextNum = this.state.players.length + 1;
+                this.state.players.push({
+                    id: 'p_' + Date.now(),
+                    slot: 'P' + nextNum,
+                    uid, email: "", name: ign, role, streak: 0, today: null, history: []
+                });
+                document.getElementById('wl-uid-input').value = '';
+                document.getElementById('wl-ign-input').value = '';
+                document.getElementById('wl-role-input').value = '';
+                await this.persistState();
+                this.renderWhitelistModal();
+                this.refreshCurrentUI();
+                this.showToast(`Added UID ${uid} (${ign}) to approved roster!`, "success");
+            }
+
+            async removeWhitelistPlayer(id) {
+                this.state.players = this.state.players.filter(p => p.id !== id);
+                await this.persistState();
+                this.renderWhitelistModal();
+                this.refreshCurrentUI();
+                this.showToast("Player removed from roster.", "info");
+            }
+
+            async saveProxyUrl() {
+                const url = document.getElementById('proxy-url-input').value.trim();
+                this.state.proxyUrl = url;
+                await this.persistState();
+                this.toggleModal('proxy-modal', false);
+                this.showToast(url ? "Cloudflare Worker proxy URL saved!" : "Cleared proxy URL — using fallback verifier.", "success");
+            }
+
+            navigate(view) {
+                this.currentView = view;
+                ['view-login', 'view-verify-uid', 'view-player', 'view-admin'].forEach(id => {
+                    document.getElementById(id).classList.add('hidden');
+                });
+                const target = document.getElementById(`view-${view}`);
+                if (target) target.classList.remove('hidden');
+
+                const switcher = document.getElementById('view-switcher');
+                const logoutBtn = document.getElementById('btn-logout');
+                if (view === 'login' || view === 'verify-uid') {
+                    switcher.classList.add('hidden');
+                    logoutBtn.classList.toggle('hidden', view === 'login');
+                    if (view === 'login') this.renderLoginRoster();
+                } else {
+                    switcher.classList.remove('hidden');
+                    logoutBtn.classList.remove('hidden');
+                    this.updateSwitcherButtons(view);
+                    if (view === 'player') this.renderPlayerPortal();
+                    if (view === 'admin') this.renderAdminDashboard();
+                }
+                this.initIcons();
+            }
+
+            switchView(view) {
+                this.currentRole = view;
+                this.navigate(view);
+            }
+
+            updateSwitcherButtons(active) {
+                const pBtn = document.getElementById('btn-nav-player');
+                const aBtn = document.getElementById('btn-nav-admin');
+                const inactive = ['text-slate-300', 'hover:text-white'];
+                if (active === 'player') {
+                    pBtn.classList.add('bg-flame-500', 'text-white', 'shadow');
+                    pBtn.classList.remove(...inactive);
+                    aBtn.classList.remove('bg-cyber-500', 'text-obsidian-950', 'shadow');
+                    aBtn.classList.add(...inactive);
+                } else {
+                    aBtn.classList.add('bg-cyber-500', 'text-obsidian-950', 'shadow');
+                    aBtn.classList.remove(...inactive);
+                    pBtn.classList.remove('bg-flame-500', 'text-white', 'shadow');
+                    pBtn.classList.add(...inactive);
+                }
+            }
+
+            async logout() {
+                if (this.auth) {
+                    try { await signOut(this.auth); } catch (e) {}
+                }
+                this.currentRole = null;
+                this.pendingGoogleEmail = null;
+                this.navigate('login');
+            }
+
+            refreshCurrentUI() {
+                if (this.currentView === 'player') this.renderPlayerPortal();
+                if (this.currentView === 'admin') this.renderAdminDashboard();
+                if (this.currentView === 'login') this.renderLoginRoster();
+                this.initIcons();
+            }
+
+            renderLoginRoster() {
+                const grid = document.getElementById('login-roster-grid');
+                if (!grid) return;
+                grid.innerHTML = this.state.players.map(p => `
+                    <button onclick="app.quickLoginPlayer('${p.id}')" class="text-left p-2.5 rounded-xl border bg-obsidian-950/60 border-white/10 hover:border-flame-500/60 transition-all flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg bg-obsidian-800 text-flame-400 font-esports font-bold flex items-center justify-center text-sm">${p.slot}</div>
+                            <div>
+                                <div class="text-xs font-bold text-white leading-tight">${this.escapeHtml(p.name)}</div>
+                                <div class="text-[10px] text-slate-400 font-mono">UID: ${this.escapeHtml(p.uid)}</div>
+                            </div>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
+                    </button>
+                `).join('');
+            }
+
+            quickLoginPlayer(playerId) {
+                this.selectedPlayerId = playerId;
+                this.currentRole = 'player';
+                this.navigate('player');
+            }
+
+            loginAsAdmin() {
+                this.currentRole = 'admin';
+                this.navigate('admin');
+            }
+
+            renderPlayerPortal() {
+                const player = this.state.players.find(p => p.id === this.selectedPlayerId) || this.state.players[0];
+                if (!player) return;
+                document.getElementById('player-avatar').textContent = player.slot;
+                document.getElementById('player-name').textContent = player.name;
+                document.getElementById('player-role-badge').textContent = player.role;
+                document.getElementById('player-uid-badge').textContent = `UID: ${player.uid || '—'}`;
+                document.getElementById('player-streak').textContent = player.streak;
+                document.getElementById('player-date').innerHTML = `<i data-lucide="calendar" class="w-3.5 h-3.5"></i> ${new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+
+                const statusEl = document.getElementById('player-today-status-text');
+                if (player.today?.status === 'Verified') statusEl.innerHTML = `<span class="text-emerald-400">✅ Verified</span>`;
+                else if (player.today?.status === 'Needs Review') statusEl.innerHTML = `<span class="text-amber-400">⚠️ Needs Review</span>`;
+                else statusEl.innerHTML = `<span class="text-slate-400">Not Submitted</span>`;
+
+                const drillList = document.getElementById('player-drill-list');
+                drillList.innerHTML = this.state.drills.map((d, idx) => `
+                    <li class="flex items-start gap-3 p-3 rounded-xl bg-obsidian-950/60 border border-white/5 hover:border-white/15 transition-colors">
+                        <input type="checkbox" id="chk-drill-${idx}" class="mt-0.5 w-4 h-4 rounded accent-flame-500 cursor-pointer" ${player.today ? 'checked' : ''}>
+                        <label for="chk-drill-${idx}" class="text-xs sm:text-sm text-slate-200 leading-snug cursor-pointer">${this.escapeHtml(d)}</label>
+                    </li>
+                `).join('');
+
+                const resultBox = document.getElementById('ai-result-box');
+                if (player.today) {
+                    this.displayAIResult(player.today.status, player.today.note);
+                    document.getElementById('drill-submission-input').value = player.today.summary || '';
+                    document.getElementById('stat-kills').value = player.today.kills ?? '';
+                    document.getElementById('stat-damage').value = player.today.damage ?? '';
+                    document.getElementById('stat-headshot').value = player.today.headshot ?? '';
+                } else {
+                    resultBox.classList.add('hidden');
+                    document.getElementById('drill-submission-input').value = '';
+                    document.getElementById('stat-kills').value = '';
+                    document.getElementById('stat-damage').value = '';
+                    document.getElementById('stat-headshot').value = '';
+                }
+
+                const historyList = document.getElementById('player-history-list');
+                if (!player.history || player.history.length === 0) {
+                    historyList.innerHTML = `<p class="text-xs text-slate-500 italic">No previous drill logs yet.</p>`;
+                } else {
+                    historyList.innerHTML = player.history.slice(0, 5).map(h => `
+                        <div class="p-3.5 rounded-xl bg-obsidian-950/60 border border-white/5 text-xs">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="font-semibold text-slate-300">${this.escapeHtml(h.date)}</span>
+                                <span class="px-2 py-0.5 rounded-full font-bold ${h.status === 'Verified' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}">
+                                    ${h.status === 'Verified' ? '✅ Verified' : '⚠️ Needs Review'}
+                                </span>
+                            </div>
+                            <p class="text-slate-400 mb-1">${this.escapeHtml(h.summary)}</p>
+                            <p class="text-cyber-400/90 italic">AI Coach: "${this.escapeHtml(h.note)}"</p>
+                        </div>
+                    `).join('');
+                }
+            }
+
+            fillSampleSubmission() {
+                document.getElementById('stat-kills').value = 18;
+                document.getElementById('stat-damage').value = 6450;
+                document.getElementById('stat-headshot').value = 61;
+                document.getElementById('drill-submission-input').value =
+                    "Completed 25 mins of Training Ground headshot and one-tap drills (around 61% HS rate). Played 3 Lone Wolf matches (won 2, 10 kills). Played 2 BR custom scrims with the squad (8 kills) and finished with 10 mins of fast gloo wall crouch sensitivity practice.";
+                this.state.drills.forEach((_, idx) => {
+                    const cb = document.getElementById(`chk-drill-${idx}`);
+                    if (cb) cb.checked = true;
+                });
+            }
+
+            displayAIResult(status, feedback) {
+                const box = document.getElementById('ai-result-box');
+                const badge = document.getElementById('ai-result-badge');
+                const text = document.getElementById('ai-result-feedback');
+                box.classList.remove('hidden', 'border-emerald-500/40', 'bg-emerald-500/10', 'border-amber-500/40', 'bg-amber-500/10');
+                if (status === 'Verified') {
+                    box.classList.add('border-emerald-500/40', 'bg-emerald-500/10');
+                    badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400';
+                    badge.textContent = '✅ Verified by AI Coach';
+                } else {
+                    box.classList.add('border-amber-500/40', 'bg-amber-500/10');
+                    badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-400';
+                    badge.textContent = '⚠️ Needs Review';
+                }
+                text.textContent = feedback;
+            }
+
+            async verifyWithGemini(submissionText, drillsList) {
+                const proxyUrl = (this.state.proxyUrl || '').trim();
+                try {
+                    if (!proxyUrl) throw new Error("No proxy configured");
+                    const prompt = `You are a motivating Free Fire esports team coach verifying a player's daily drill submission.
+Today's assigned drill checklist:
+${drillsList.map((d, i) => `${i + 1}. ${d}`).join('\n')}
+Player's submission: "${submissionText}"
+Return JSON with "status" ("Verified" or "Needs Review") and "feedback" (1-2 motivating sentences).`;
+
+                    const res = await fetch(proxyUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            generationConfig: {
+                                responseMimeType: "application/json",
+                                responseSchema: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        status: { type: "STRING", enum: ["Verified", "Needs Review"] },
+                                        feedback: { type: "STRING" }
+                                    },
+                                    required: ["status", "feedback"]
+                                }
+                            }
+                        })
+                    });
+                    if (!res.ok) throw new Error("Proxy error");
+                    const data = await res.json();
+                    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    return JSON.parse(rawText);
+                } catch (err) {
+                    const lower = submissionText.toLowerCase();
+                    const keywords = ['training', 'headshot', 'one-tap', 'lone wolf', 'scrim', 'cs', 'br', 'gloo', 'sens', 'kill', 'match', 'drill', 'min'];
+                    const hits = keywords.filter(k => lower.includes(k)).length;
+                    if (submissionText.trim().length >= 35 && hits >= 3) {
+                        return { status: "Verified", feedback: "Solid work! Your report clearly covers today's core drills. Keep that momentum rolling into scrims!" };
+                    }
+                    return { status: "Needs Review", feedback: "Your log looks a bit short or is missing details on today's drills. Add more specifics for full verification!" };
+                }
+            }
+
+            async submitAndVerifyDrill() {
+                const text = document.getElementById('drill-submission-input').value.trim();
+                const kills = Math.max(0, parseInt(document.getElementById('stat-kills').value, 10) || 0);
+                const damage = Math.max(0, parseInt(document.getElementById('stat-damage').value, 10) || 0);
+                const headshot = Math.min(100, Math.max(0, parseInt(document.getElementById('stat-headshot').value, 10) || 0));
+
+                if (!text || text.length < 10) {
+                    this.showToast("Please write a short summary of the drills you completed today.", "warning");
+                    return;
+                }
+
+                const btn = document.getElementById('btn-submit-drill');
+                const btnText = document.getElementById('btn-submit-text');
+                btn.disabled = true;
+                btnText.textContent = "AI Checking...";
+
+                const result = await this.verifyWithGemini(text, this.state.drills);
+                const player = this.state.players.find(p => p.id === this.selectedPlayerId);
+                if (player) {
+                    const wasVerifiedToday = player.today?.status === 'Verified';
+                    player.today = {
+                        status: result.status, kills, damage, headshot, summary: text, note: result.feedback,
+                        timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+            setRosterFilter(filter) {
+                this.rosterFilter = filter;
+                ['all', 'Verified', 'Pending'].forEach(key => {
+                    const btn = document.getElementById(`filter-btn-${key}`);
+                    if (!btn) return;
+                    if (key === filter) {
+                        btn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-flame-500 text-white transition-all';
+                    } else {
+                        btn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all';
+                    }
+                });
+                this.renderAdminDashboard();
+                this.initIcons();
+            }
+
+            renderAdminDashboard() {
+                const total = this.state.players.length;
+                const verified = this.state.players.filter(p => p.today?.status === 'Verified').length;
+                const pending = total - verified;
+                const rate = total > 0 ? Math.round((verified / total) * 100) : 0;
+
+                const submittedPlayers = this.state.players.filter(p => p.today);
+                const totalKills = submittedPlayers.reduce((sum, p) => sum + (Number(p.today.kills) || 0), 0);
+                const avgHs = submittedPlayers.length > 0
+                    ? Math.round(submittedPlayers.reduce((sum, p) => sum + (Number(p.today.headshot) || 0), 0) / submittedPlayers.length)
+                    : 0;
+
+                document.getElementById('admin-stat-completed').textContent = verified;
+                document.getElementById('admin-stat-total').textContent = total;
+                document.getElementById('admin-stat-pending').textContent = pending;
+                document.getElementById('admin-stat-avg-hs').textContent = avgHs;
+                document.getElementById('admin-stat-total-kills').textContent = totalKills;
+                document.getElementById('admin-progress-bar').style.width = `${rate}%`;
+                document.getElementById('admin-today-date').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+
+                const readinessEl = document.getElementById('admin-readiness-label');
+                if (readinessEl) {
+                    readinessEl.textContent = `${rate}% Scrim Readiness • ${submittedPlayers.length}/${total} logs submitted today`;
+                }
+
+                this.renderAdminCharts();
+
+                document.getElementById('admin-drill-pills').innerHTML = this.state.drills.map(d => `
+                    <span class="px-3 py-1.5 rounded-lg bg-obsidian-950/80 border border-white/10 text-xs text-slate-300 flex items-center gap-1.5">
+                        <i data-lucide="crosshair" class="w-3 h-3 text-flame-500"></i> ${this.escapeHtml(d)}
+                    </span>
+                `).join('');
+
+                const tbody = document.getElementById('admin-roster-tbody');
+                const filteredPlayers = this.state.players.filter(p => {
+                    if (this.rosterFilter === 'Verified') return p.today?.status === 'Verified';
+                    if (this.rosterFilter === 'Pending') return p.today?.status !== 'Verified';
+                    return true;
+                });
+
+                if (filteredPlayers.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="py-8 px-5 text-center text-xs text-slate-400 italic">No squad members match the "${this.escapeHtml(this.rosterFilter)}" filter right now.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = filteredPlayers.map(p => {
+                    let badge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">Pending</span>`;
+<!-- ... existing ... -->
